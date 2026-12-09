@@ -97,6 +97,7 @@ C.run = { weapons: true, shed: true, boss: true, rampTime: 0, bosses: 1, swarm: 
 /* ===================== GAME MODES =====================
    A mode is just a set of CONFIG overrides applied on top of the pristine defaults (BASE) when you pick it.
    Add a mode = add one entry here: { id, name, desc, set: { section: { key: value } } }. */
+C.radar = { on: true, behindRange: 110, behindArc: 220 };   // rival radar: edge arrows for off-screen rivals + a chevron beside your head for close rivals BEHIND you (arc = degrees of the rear zone)
 const BASE = structuredClone(CONFIG);
 const MODES = [
   { id: 'classic', name: 'CLASSIC',   desc: 'SURVIVE 3:00, THEN KILL THE MINI-BOSS', set: {} },
@@ -1657,7 +1658,32 @@ function drawHead() {
 }
 
 const fmt = t => { const m = Math.floor(t / 60), s = Math.floor(t % 60); return m + ':' + (s < 10 ? '0' : '') + s; };
+function arrowAt(x, y, ux, uy, col) {                    // chevron arrow whose tip points along (ux, uy), centred on (x, y)
+  const nx = -uy, ny = ux, L = 12, W = 6.5;
+  const tx = x + ux * L * 0.5, ty = y + uy * L * 0.5, bx = x - ux * L * 0.5, by = y - uy * L * 0.5;
+  g.beginPath();
+  g.moveTo(tx, ty); g.lineTo(bx + nx * W, by + ny * W); g.lineTo(x - ux * L * 0.12, y - uy * L * 0.12); g.lineTo(bx - nx * W, by - ny * W); g.closePath();
+  g.fillStyle = col; g.fill(); g.lineWidth = 1.2; g.strokeStyle = COL.dark; g.stroke();
+}
+function drawRivalRadar() {
+  if (!C.radar.on || !head) return;
+  const cx = VW / 2, cy = VH / 2, m = 8, blinkOn = ((runT * 6) | 0) % 2 === 0;
+  for (const r of rivals) {
+    if (!r.active) continue;
+    const h = enemies[r.idx[0]], sx = h.x - cam.x + cx, sy = h.y - cam.y + cy, dx = h.x - head.x, dy = h.y - head.y, d = Math.hypot(dx, dy) || 1;
+    const armed = r.ab && (r.ab.laser || r.ab.freeze || r.ab.shield), col = armed ? '#FF8A3D' : '#FF5A5A';
+    if (sx < 2 || sx > VW - 2 || sy < 2 || sy > VH - 2) {                              // off-screen: arrow on the screen edge
+      const vx = sx - cx, vy = sy - cy, vl = Math.hypot(vx, vy) || 1, ux = vx / vl, uy = vy / vl;
+      const t = Math.min((cx - m) / (Math.abs(ux) || 1e-6), (cy - m) / (Math.abs(uy) || 1e-6));
+      arrowAt(cx + ux * t, cy + uy * t, ux, uy, d < 160 && blinkOn ? '#FFFFFF' : col);
+    } else if (d < C.radar.behindRange && Math.abs(angDiff(head.ang, Math.atan2(dy, dx))) > rad(C.radar.behindArc / 2)) {   // close and BEHIND you
+      const hx = head.x - cam.x + cx, hy = head.y - cam.y + cy, ux = dx / d, uy = dy / d;
+      arrowAt(hx + ux * 20, hy + uy * 20, ux, uy, blinkOn ? '#FFFFFF' : col);
+    }
+  }
+}
 function drawHUD() {
+  drawRivalRadar();
   text(fmt(runT), 4, 4, COL.ui, 2);
   text('SEG ' + segs.length + (isFinite(C.snake.maxSegs) ? '/' + C.snake.maxSegs : ''), 4, 17, COL.ui, 1);
   for (let i = 0; i < C.snake.orbsPerSeg; i++) {            // orbs towards next segment
