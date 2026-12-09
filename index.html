@@ -78,6 +78,7 @@ const CONFIG = {
     first: 15, every: 14, max: 4,               // first spawn (s), spawn interval (s), max alive (also capped by 1 + runTime/40)
     bruteSpeed: 34, bruteTurn: 65, bruteHp: 2.0, bruteSpacing: 9, bruteHeadR: 8, bruteBodyR: 6, bruteHeadDamage: 3, bruteKills: 2, bruteBonusOrbs: 6,   // the BRUTE rival: slow, huge, tough, never dodges; counts as 2 kills
     sepGap: 14, sepForce: 2.5, spawnGap: 130,       // rivals keep apart: steering avoidance range/strength, and minimum spawn distance from other rivals (px)
+    aimTime: 0.8, laserLen: 210, laserWidth: 10, abCooldown: 2.5, freezeRange: 55, stunTime: 1.4, pickR: 9,   // armed rivals (ability modes): telegraph time, beam length/width, cooldown, freeze range, how long you are frozen, pickup radius
     lethal: false,                                  // true: your head touching ANY rival segment is instant defeat (Rival Hunt)
     eats: false, laserOnly: false,                   // Rival Hunt rules: rivals eat orbs and grow; only the laser hurts them
     eatR: 7, eatChase: 60, eatCap: 40, eatPerSeg: 3, maxLen: 20, growHp: 6,   // eating: radius, orb-chase range, orbs remembered, orbs per new segment, max length, hp per new segment
@@ -92,7 +93,7 @@ const CONFIG = {
 };
 
 const C = CONFIG;
-C.run = { weapons: true, shed: true, boss: true, rampTime: 0, bosses: 1, swarm: true, laserFree: false, bruteRivals: 0, rivalKills: 0, rivalCap: 0, orbEvery: 0, orbCap: 40 };   // boss: has a boss; rampTime: ramp seconds (0 = boss.time); bosses: how many; swarm: small enemies spawn; laserFree: laser costs no segments
+C.run = { weapons: true, shed: true, boss: true, rampTime: 0, bosses: 1, swarm: true, laserFree: false, abilities: false, startLaser: 0, supplyEvery: 0, dropLife: 25, pickChase: 140, bruteRivals: 0, rivalKills: 0, rivalCap: 0, orbEvery: 0, orbCap: 40 };   // boss: has a boss; rampTime: ramp seconds (0 = boss.time); bosses: how many; swarm: small enemies spawn; laserFree: laser costs no segments
 /* ===================== GAME MODES =====================
    A mode is just a set of CONFIG overrides applied on top of the pristine defaults (BASE) when you pick it.
    Add a mode = add one entry here: { id, name, desc, set: { section: { key: value } } }. */
@@ -103,9 +104,10 @@ const MODES = [
   { id: 'endless', name: 'ENDLESS',   desc: 'NO BOSS. THE SWARM NEVER STOPS GROWING', set: { run: { boss: false, rampTime: 240 }, enemy: { rampTo: 3.5 } } },
   { id: 'duel',    name: 'LASER DUEL', desc: 'INFINITE LASER. NO SWARM. KILL BOTH BOSSES', set: { run: { boss: true, bosses: 2, swarm: false, laserFree: true }, boss: { time: 2, hp: 130, teleportEvery: 4.5, blockEvery: 2.6, blockLife: 8 }, laser: { cooldown: 1.4, damage: 14 }, rival: { first: 1e9 }, snake: { startSegs: 6 } } },
   { id: 'hunt',    name: 'RIVAL HUNT', desc: 'HUNT 5 DEADLY RIVALS (BRUTE = 2). LASER ONLY', set: { run: { weapons: false, shed: false, bruteRivals: 1, boss: false, swarm: false, rampTime: 150, rivalKills: 5, rivalCap: 3, orbEvery: 0.7, orbCap: 45 }, rival: { first: 3, every: 6, hp: 16, speed: 55, eats: true, laserOnly: true, lethal: true, eatPerSeg: 2, turnRate: 105 }, laser: { cost: 1, width: 14, cooldown: 0.8 }, snake: { startSegs: 8 } } },
+  { id: 'loot',    name: 'RIVAL LOOT', desc: 'KILL RIVALS FOR ABILITIES. THEY STEAL THEM TOO', set: { run: { weapons: false, shed: false, abilities: true, startLaser: 6, supplyEvery: 11, boss: false, swarm: false, rampTime: 150, rivalKills: 5, rivalCap: 3, orbEvery: 0.6, orbCap: 50 }, rival: { first: 3, every: 6, hp: 12, speed: 52, eats: true, laserOnly: true, lethal: true, eatPerSeg: 3 }, laser: { cost: 0, width: 14, cooldown: 0.8 }, snake: { startSegs: 6 } } },
   { id: 'hard',    name: 'HARD',      desc: 'TOUGHER SWARM, EARLY RIVALS, ANGRY BOSS', set: { enemy: { spawnBase: 2.8, hpPerMinute: 0.45 }, rival: { first: 12, every: 11 }, boss: { hp: 170, teleportEvery: 2.6 }, orb: { dropChance: 0.85 } } },
 ];
-let modeIdx = 0, bossList = [], rivalKills = 0, orbT = 0, rivalSpawned = 0, rivalMsg = '';
+let modeIdx = 0, bossList = [], rivalKills = 0, orbT = 0, points = 0, stock = { laser: 0, freeze: 0, shield: 0 }, rivalFreeze = 0, supplyT = 0, rivalSpawned = 0, rivalMsg = '';
 const mode = () => MODES[modeIdx];
 function applyMode(i) {
   modeIdx = (i + MODES.length) % MODES.length;
@@ -215,7 +217,7 @@ screen.addEventListener('touchstart', e => {
     mouse = v; mouseMoved = true;
     if (S === 'play') {
       if (hitBtn(TB.pause, v)) pressed.Escape = true;
-      else if (C.run.shed && hitBtn(TB.shed, v)) pressed.Space = true;
+      else if ((C.run.shed || C.run.abilities) && hitBtn(TB.shed, v)) pressed.Space = true;
       else if (hitBtn(TB.laser, v)) pressed.KeyE = true;
       else if (touch.id === null) { touch.id = t.identifier; touch.sx = v.x; touch.sy = v.y; touch.ax = touch.ay = 0; }
     } else clicked = v;
@@ -429,15 +431,16 @@ const MAXE = C.enemy.maxActive + 8 + C.rival.max * C.rival.maxLen;
 const enemies = [];
 for (let i = 0; i < MAXE; i++) enemies.push({ active:false, boss:false, x:0, y:0, hp:1, maxHp:1, r:4, speed:0,
   flash:0, spikeT:0, atk:0, touchCd:0, blockT:0, ph:0, tele:0, tx:0, ty:0, tpT:0, owner:-1, seg:0 });
-const bolts = [], orbs = [], parts = [], rings = [], beams = [];
+const bolts = [], orbs = [], parts = [], rings = [], beams = [], ups = [];      // ups = ability pickups dropped by dead rivals
 for (let i = 0; i < C.pools.bolts; i++) bolts.push({ active:false, x:0, y:0, vx:0, vy:0, life:0 });
 for (let i = 0; i < C.pools.orbs; i++) orbs.push({ active:false, x:0, y:0 });
 for (let i = 0; i < C.pools.particles; i++) parts.push({ active:false, x:0, y:0, vx:0, vy:0, life:0, max:1, color:'#fff', size:1 });
 for (let i = 0; i < C.pools.rings; i++) rings.push({ active:false, x:0, y:0, r:0, grow:0, life:0, max:1, color:'#fff' });
-for (let i = 0; i < C.pools.beams; i++) beams.push({ active:false, x1:0, y1:0, x2:0, y2:0, life:0, w:3 });
+for (let i = 0; i < C.pools.beams; i++) beams.push({ active:false, x1:0, y1:0, x2:0, y2:0, life:0, w:3, col:null });
+for (let i = 0; i < 16; i++) ups.push({ active:false, x:0, y:0, life:0, set:{ laser:0, freeze:0, shield:0 } });
 
 const rivals = [];                                      // enemy snakes; their segments live in the enemy pool (owner = rival index)
-for (let i = 0; i < C.rival.max; i++) rivals.push({ active: false, idx: [], hp: 0, maxHp: 0, ang: 0, recoil: 0, eaten: 0, brute: false });
+for (let i = 0; i < C.rival.max; i++) rivals.push({ active: false, idx: [], hp: 0, maxHp: 0, ang: 0, recoil: 0, eaten: 0, brute: false, ab: { laser: 0, freeze: 0, shield: 0 }, abCd: 0, aimT: 0, aimAng: 0 });
 function takeFree(pool) { for (let i = 0; i < pool.length; i++) if (!pool[i].active) return pool[i]; return null; }
 
 // Spatial hash for ENEMIES (rebuilt every tick). Linked lists in typed arrays => zero allocation.
@@ -489,7 +492,7 @@ function newRun() {
   for (const a of [enemies, bolts, orbs, parts, rings, beams]) for (const o of a) o.active = false;
   maxLen = C.snake.startSegs; newBest = false;
   runT = 0; kills = 0; level = 1; xp = 0; xpNeed = C.xp.base; orbCount = 0; pendingLevels = 0;
-  hitstop = 0; pendingWin = false; shake = 0; bannerT = 0; bossSpawned = false; boss = null; bossList = []; rivalKills = 0; orbT = 0; rivalSpawned = 0; rivalMsg = '';
+  hitstop = 0; pendingWin = false; shake = 0; bannerT = 0; bossSpawned = false; boss = null; bossList = []; rivalKills = 0; orbT = 0; points = 0; rivalFreeze = 0; supplyT = 6; stock = { laser: C.run.startLaser, freeze: 0, shield: 0 }; for (const u of ups) u.active = false; rivalSpawned = 0; rivalMsg = '';
   deathMsg = 'THE SWARM GOT YOU'; rivalT = C.rival.first; rivalBannerT = 0; for (const r of rivals) r.active = false; lvlBannerT = 0; tipT = 0; tipIdx = 0; laserCd = 0; spawnT = 1.0; shedCd = 0; lockT = 0; sel = 1;
   P = { speed: 0, turn: 0, orb: 0, weapon: C.run.weapons ? 'spitter' : 'plain' };
   shedSegs = []; blocks = [];
@@ -606,7 +609,46 @@ function hurtHead(n, invuln, nonLethal) {
   shake = Math.max(shake, 2);
   if (segs.length === 0) { sfx('die'); endRun('lose'); } else sfx('hurt');
 }
+// ---- ability modes: pickups, freeze, shield, rival lasers ----
+const DROP_SETS = [{ laser: 3 }, { laser: 2, freeze: 1 }, { laser: 1, shield: 1 }, { freeze: 2 }, { laser: 4 }, { shield: 1 }];
+const setLabel = st => [st.laser ? 'L' + st.laser : '', st.freeze ? 'F' + st.freeze : '', st.shield ? 'S' + st.shield : ''].filter(Boolean).join(' ');
+function dropPickup(x, y, extra) {                       // a dead rival drops a random ability set (plus whatever it had collected)
+  const u = takeFree(ups); if (!u) return;
+  const base = DROP_SETS[(rnd() * DROP_SETS.length) | 0], st = { laser: base.laser || 0, freeze: base.freeze || 0, shield: base.shield || 0 };
+  if (extra) { st.laser += extra.laser; st.freeze += extra.freeze; st.shield += extra.shield; }
+  u.active = true; u.x = clamp(x, 8, AW - 8); u.y = clamp(y, 8, AH - 8); u.life = C.run.dropLife; u.set = st;
+  spawnRing(u.x, u.y, 2, 16, 0.3, '#FFFFFF');
+}
+const SUPPLY_SETS = [{ laser: 2 }, { laser: 2 }, { laser: 1, shield: 1 }, { freeze: 1 }];
+function spawnSupply() {                                 // a free supply crate somewhere on the map: you AND the rivals can take it
+  const u = takeFree(ups); if (!u) return;
+  const base = SUPPLY_SETS[(rnd() * SUPPLY_SETS.length) | 0];
+  u.active = true; u.x = 30 + rnd() * (AW - 60); u.y = 30 + rnd() * (AH - 60); u.life = C.run.dropLife; u.set = { laser: base.laser || 0, freeze: base.freeze || 0, shield: base.shield || 0 };
+  spawnRing(u.x, u.y, 2, 16, 0.3, '#FFFFFF');
+}
+function updatePickups(dt) {                             // you collect them by touching them
+  for (const u of ups) {
+    if (!u.active) continue;
+    if ((u.life -= dt) <= 0) { u.active = false; continue; }
+    const dx = head.x - u.x, dy = head.y - u.y;
+    if (dx * dx + dy * dy < C.rival.pickR * C.rival.pickR) {
+      u.active = false; stock.laser += u.set.laser; stock.freeze += u.set.freeze; stock.shield += u.set.shield;
+      sfx('pick'); toast('GOT ' + setLabel(u.set)); spawnRing(u.x, u.y, 2, 18, 0.3, '#FFFFFF');
+    }
+  }
+}
+function useFreeze() {                                   // Space: freeze every rival for a moment
+  if (stock.freeze <= 0 || rivalFreeze > 0) return;
+  stock.freeze--; rivalFreeze = 2.5; sfx('stun'); toast('RIVALS FROZEN'); spawnRing(head.x, head.y, 4, 90, 0.5, '#9FD8FF');
+}
+function absorbWithShield(rv) {                          // a shield saves you from ONE lethal rival touch / laser
+  if (!C.run.abilities || stock.shield <= 0) return false;
+  stock.shield--; head.invuln = 1.4; if (rv) rv.recoil = 1.2;
+  sfx('pick'); toast('SHIELD USED'); spawnRing(head.x, head.y, 3, 40, 0.4, '#FFD84A'); burst(head.x, head.y, 14, '#FFD84A', 80, 0.5);
+  return true;
+}
 function doShed() {
+  if (C.run.abilities) { useFreeze(); return; }
   if (!C.run.shed || shedCd > 0 || segs.length < 2) return;
   const n = Math.min(Math.max(1, Math.floor(segs.length / 3)), segs.length - 1);   // never the head
   for (let i = 0; i < n; i++) {
@@ -740,7 +782,7 @@ function spawnRival() {
     r.idx.push(k);
   }
   r.hp = r.maxHp = C.rival.hp * (1 + C.enemy.hpPerMinute * minuteIdx());
-  r.ang = ang; r.recoil = 0; r.eaten = 0; r.active = true; r.brute = brute;
+  r.ang = ang; r.recoil = 0; r.eaten = 0; r.active = true; r.brute = brute; r.ab = { laser: 0, freeze: 0, shield: 0 }; r.abCd = 1; r.aimT = 0; r.aimAng = 0;
   rivalSpawned++;
   if (brute) { r.hp = r.maxHp = r.maxHp * C.rival.bruteHp; rivalMsg = 'BRUTE RIVAL! SLOW, HUGE AND TOUGH'; } else rivalMsg = '';
   rivalBannerT = brute ? 3 : 2.5; sfx('rival');
@@ -755,10 +797,36 @@ function growRival(r) {                                    // an eating rival ge
   r.idx.push(k); r.maxHp += C.rival.growHp; r.hp += C.rival.growHp;
   spawnRing(last.x, last.y, 2, 14, 0.25, COL.rivalHead);
 }
+// an armed rival: telegraphs (a red line, 0.8 s) then fires a lethal laser at where you WERE; or freezes you if you are close
+function rivalFire(r, h) {
+  const u = { x: Math.cos(r.aimAng), y: Math.sin(r.aimAng) }, L = C.rival.laserLen, w = C.rival.laserWidth;
+  const bm = takeFree(beams);
+  if (bm) { bm.active = true; bm.x1 = h.x; bm.y1 = h.y; bm.x2 = h.x + u.x * L; bm.y2 = h.y + u.y * L; bm.life = 0.3; bm.w = w; bm.ang = r.aimAng; bm.col = '#FF5A5A'; }
+  r.ab.laser--; r.aimT = 0; r.abCd = C.rival.abCooldown; sfx('laser'); shake = Math.max(shake, 3);
+  const dx = head.x - h.x, dy = head.y - h.y, along = dx * u.x + dy * u.y, side = Math.abs(-dx * u.y + dy * u.x);
+  if (along > 0 && along < L && side < w / 2 + C.snake.headR && head.invuln <= 0) {
+    if (!absorbWithShield(r)) killHead('A RIVAL LASER GOT YOU');
+  }
+}
+function rivalAbilities(r, h) {
+  const dist = Math.hypot(head.x - h.x, head.y - h.y);
+  if (r.ab.freeze > 0 && dist < C.rival.freezeRange && head.stun <= 0) {
+    r.ab.freeze--; r.abCd = C.rival.abCooldown; head.stun = C.rival.stunTime; head.grace = C.rival.stunTime + 0.3;
+    toast('YOU ARE FROZEN!'); sfx('stun'); spawnRing(h.x, h.y, 4, 60, 0.4, '#9FD8FF'); return;
+  }
+  if (r.ab.laser > 0 && dist > 40 && dist < C.rival.laserLen - 10) {
+    r.aimT = C.rival.aimTime; r.aimAng = Math.atan2(head.y - h.y, head.x - h.x); r.abCd = 99; sfx('rival');
+  }
+}
 function updateRivals(dt) {
   for (const r of rivals) {
     if (!r.active) continue;
     const h = enemies[r.idx[0]];
+    if (C.run.abilities) {
+      if (rivalFreeze > 0) { h.atk = 0; if (r.aimT > 0) { r.aimT = 0; r.abCd = 1.5; } continue; }                                                  // the player froze everyone
+      if (r.aimT > 0) { r.aimT -= dt; if (r.aimT <= 0) rivalFire(r, h); continue; }                  // standing still while aiming: dodge the line!
+      if (r.abCd > 0) r.abCd -= dt; else if (r.recoil <= 0) rivalAbilities(r, h);
+    }
     const dtr = rad(r.brute ? C.rival.bruteTurn : C.rival.turnRate) * dt, sp2 = r.brute ? C.rival.bruteSpacing : C.rival.spacing, rspd = r.brute ? C.rival.bruteSpeed : C.rival.speed;
     let want;
     if (r.recoil > 0) { r.recoil -= dt; want = Math.atan2(h.y - head.y, h.x - head.x); }       // back off after a bite
@@ -766,7 +834,10 @@ function updateRivals(dt) {
       want = Math.atan2(AH / 2 - h.y, AW / 2 - h.x);                                               // stay off the walls
     else {
       want = Math.atan2(head.y - h.y, head.x - h.x);                                               // hunt the player's head...
-      if (C.rival.eats && Math.hypot(head.x - h.x, head.y - h.y) > 70) {                           // ...but grab nearby orbs on the way
+      let pu = null;
+      if (C.run.abilities) { let pd = C.run.pickChase * C.run.pickChase; for (const u of ups) { if (!u.active) continue; const dx = u.x - h.x, dy = u.y - h.y, d2 = dx * dx + dy * dy; if (d2 < pd) { pd = d2; pu = u; } } }   // abilities are worth more than orbs
+      if (pu) want = Math.atan2(pu.y - h.y, pu.x - h.x);
+      else if (C.rival.eats && Math.hypot(head.x - h.x, head.y - h.y) > 70) {                      // ...but grab nearby orbs on the way
         let bo = null, bd = C.rival.eatChase * C.rival.eatChase;
         for (const o of orbs) { if (!o.active) continue; const dx = o.x - h.x, dy = o.y - h.y, d2 = dx * dx + dy * dy; if (d2 < bd) { bd = d2; bo = o; } }
         if (bo) want = Math.atan2(bo.y - h.y, bo.x - h.x);
@@ -792,6 +863,14 @@ function updateRivals(dt) {
       }
     }
     h.atk = Math.hypot(head.x - h.x, head.y - h.y) < 16 ? 0.12 : 0;
+    if (C.run.abilities) for (const u of ups) {                                                     // the rival's head also grabs ability pickups and keeps them
+      if (!u.active) continue;
+      const dx = u.x - h.x, dy = u.y - h.y;
+      if (dx * dx + dy * dy < (C.rival.pickR + h.r) * (C.rival.pickR + h.r)) {
+        u.active = false; r.ab.laser += u.set.laser; r.ab.freeze += u.set.freeze; r.ab.shield += u.set.shield; r.abCd = Math.max(r.abCd, 1.2);
+        spawnRing(h.x, h.y, 3, 24, 0.4, '#FF5A5A'); sfx('rival'); toast('A RIVAL GRABBED ' + setLabel(u.set));
+      }
+    }
     if (C.rival.eats) for (const o of orbs) {                                                       // the rival's head EATS orbs (you get them back when you kill her)
       if (!o.active) continue;
       const dx = o.x - h.x, dy = o.y - h.y;
@@ -819,6 +898,7 @@ function killRival(r) {
   }
   const h = enemies[r.idx[0]];
   if (r.brute) r.eaten += C.rival.bruteBonusOrbs;           // the brute pays extra
+  if (C.run.abilities) dropPickup(h.x, h.y, r.ab);          // abilities drop (including any the rival had collected)
   for (let i = 0; i < r.eaten; i++) {                                                               // everything she ate comes back, scattered
     const o = takeFree(orbs), a = rnd() * TAU, d = 4 + rnd() * 16;
     if (o) { o.active = true; o.x = clamp(h.x + Math.cos(a) * d, 4, AW - 4); o.y = clamp(h.y + Math.sin(a) * d, 4, AH - 4); } else gainOrb(C.orb.value + P.orb);
@@ -846,6 +926,7 @@ function bossLand(e) {
 function damageEnemy(e, dmg, fromLaser) {
   if (e.owner >= 0) {                                    // a rival-snake segment: damage the whole snake's shared health
     const r = rivals[e.owner];
+    if (C.run.abilities && fromLaser && r.ab.shield > 0) { r.ab.shield--; spawnRing(e.x, e.y, 3, 22, 0.3, '#FFD84A'); sfx('hit'); return; }   // a shielded rival ignores one laser hit
     if (C.rival.laserOnly && !fromLaser) { if (e.flash <= 0) { e.flash = 0.05; burst(e.x, e.y, 1, '#9aa3b8', 30, 0.15); } return; }   // armoured: only the laser gets through
     r.hp -= dmg;
     for (const k of r.idx) enemies[k].flash = C.fx.hitFlash;
@@ -894,10 +975,11 @@ function fireBolt(x, y, tx, ty) {
   b.vx = dx / d * C.spitter.boltSpeed; b.vy = dy / d * C.spitter.boltSpeed;
 }
 // ACTIVE LASER: sacrifice the last C.laser.cost segments to fire a wide piercing beam along the head's facing.
-const laserReady = () => laserCd <= 0 && (C.run.laserFree || segs.length > C.laser.cost);
+const laserReady = () => laserCd <= 0 && (C.run.abilities ? stock.laser > 0 : (C.run.laserFree || segs.length > C.laser.cost));
 function doLaser() {
   if (!laserReady()) return;                                // (always keep at least one segment unless the laser is free)
-  for (let i = 0; !C.run.laserFree && i < C.laser.cost; i++) {
+  if (C.run.abilities) stock.laser--;                       // ability modes: a laser CHARGE, no segments lost
+  for (let i = 0; !C.run.laserFree && !C.run.abilities && i < C.laser.cost; i++) {
     const sg = segs.pop();
     burst(sg.x, sg.y, 10, '#6FF0FF', 70, 0.4); spawnRing(sg.x, sg.y, 2, 14, 0.25, '#FFFFFF');
   }
@@ -905,7 +987,7 @@ function doLaser() {
   const L = C.laser.length, ux = Math.cos(head.ang), uy = Math.sin(head.ang);
   const x1 = head.x + ux * 5, y1 = head.y + uy * 5;
   const bm = takeFree(beams);
-  if (bm) { bm.active = true; bm.x1 = x1; bm.y1 = y1; bm.x2 = x1 + ux * L; bm.y2 = y1 + uy * L; bm.life = C.laser.beamLife; bm.w = C.laser.width; }
+  if (bm) { bm.active = true; bm.x1 = x1; bm.y1 = y1; bm.x2 = x1 + ux * L; bm.y2 = y1 + uy * L; bm.life = C.laser.beamLife; bm.w = C.laser.width; bm.col = null; }
   shake = Math.max(shake, C.laser.shake);
   const n = hashQuery(x1 + ux * L / 2, y1 + uy * L / 2, L / 2 + 12);
   const hw = C.laser.width / 2, hitOwner = [];
@@ -993,6 +1075,8 @@ function headCollisions() {
     const rr = e.r + hr, dx = e.x - head.x, dy = e.y - head.y;
     if (dx * dx + dy * dy >= rr * rr) continue;
     if (e.owner >= 0) {                                  // touching a rival snake: lose segments, it recoils
+      if (C.rival.lethal && head.invuln > 0 && C.run.abilities) continue;   // just used a shield
+      if (C.rival.lethal && absorbWithShield(rivals[e.owner])) continue;
       if (C.rival.lethal) { killHead(e.seg === 0 ? 'A RIVAL SNAKE CRUSHED YOU' : 'YOU TOUCHED A RIVAL SNAKE'); return; }   // Rival Hunt: instant defeat
       if (head.invuln <= 0) { rivals[e.owner].recoil = C.rival.recoil; hurtHead(e.seg === 0 ? (rivals[e.owner].brute ? C.rival.bruteHeadDamage : C.rival.headDamage) : C.rival.bodyDamage); if (segs.length === 0) deathMsg = 'A RIVAL SNAKE GOT YOU'; }
       if (S !== 'play') return;
@@ -1042,6 +1126,7 @@ function resolveBlocks() {                               // boss walls: push the
 
 /* ===================== PROGRESSION (orbs, xp, cards) ===================== */
 function gainOrb(v) {
+  points += v;
   xp += v * C.orb.xpPerValue;
   orbCount += v;
   while (orbCount >= C.snake.orbsPerSeg) {
@@ -1066,7 +1151,8 @@ function showTip() {
   do { idx = tipIdx++ % TIPS.length; } while (guard++ < 12 && ((!C.run.weapons && (idx === 1 || idx === 4 || idx === 6)) || (!C.run.shed && idx === 3) || (!C.run.boss && idx === 7)));
   tipLines = TIPS[idx];
   if (idx === 2 && C.laser.cost !== 2) tipLines = ['PRESS E (OR X) TO SACRIFICE ' + C.laser.cost + ' SEGMENT FOR A HUGE', 'PIERCING LASER IN THE DIRECTION YOU FACE.'];
-  if (C.rival.laserOnly && tipLines === TIPS[0]) tipLines = ['RIVALS ARE ARMOURED AND DEADLY: TOUCH ONE AND YOU DIE.', 'ONLY THE LASER (E) HURTS THEM. KILL ' + C.run.rivalKills + ' TO WIN.']; tipT = 7; lvlBannerT = 1.5; }
+  if (C.run.abilities && tipLines === TIPS[0]) tipLines = ['KILL A RIVAL TO DROP ABILITIES: L=LASER F=FREEZE S=SHIELD.', 'RIVALS GRAB THEM TOO AND AIM LASERS AT YOU. DODGE THE RED LINE!'];
+  else if (C.rival.laserOnly && tipLines === TIPS[0]) tipLines = ['RIVALS ARE ARMOURED AND DEADLY: TOUCH ONE AND YOU DIE.', 'ONLY THE LASER (E) HURTS THEM. KILL ' + C.run.rivalKills + ' TO WIN.']; tipT = 7; lvlBannerT = 1.5; }
 function updateOrbs(dt) {
   const m2 = C.orb.magnet * C.orb.magnet, p2 = C.orb.pickR * C.orb.pickR;
   for (let i = 0; i < orbs.length; i++) {
@@ -1113,7 +1199,7 @@ let newBest = false, maxLen = 0, finalScore = 0, menuSel = 0, endT = 0;
 function endRun(result) {
   if (S === 'win' || S === 'lose') return;
   S = result; menuSel = 0; endT = 0;
-  finalScore = kills * 10 + level * 25 + maxLen * 5 + (result === 'win' ? 1000 : 0) + (C.run.boss ? 0 : (runT | 0) * 3) + (C.run.laserFree && result === 'win' ? Math.max(0, 200 - (runT | 0)) * 10 : 0) + (C.run.rivalKills && result === 'win' ? Math.max(0, 240 - (runT | 0)) * 5 : 0);   // endless: survival time counts
+  finalScore = kills * 10 + level * 25 + maxLen * 5 + (result === 'win' ? 1000 : 0) + (C.run.boss ? 0 : (runT | 0) * 3) + (C.run.laserFree && result === 'win' ? Math.max(0, 200 - (runT | 0)) * 10 : 0) + (C.run.rivalKills && result === 'win' ? Math.max(0, 240 - (runT | 0)) * 5 : 0) + (C.run.abilities ? points * 2 : 0);   // endless: survival time counts
   newBest = false;
   if (!autopilot) {                                           // the bot's runs never touch your records
     save.runs++; if (result === 'win') save.wins++; save.modeId = mode().id;
@@ -1178,6 +1264,7 @@ function simulate(dt) {
   runT += dt;
   if (shedCd > 0) shedCd -= dt;
   if (laserCd > 0) laserCd -= dt;
+  if (rivalFreeze > 0) rivalFreeze -= dt;
   if (took('Space') || took('PadA')) doShed();
   if (took('KeyE') || took('PadX')) doLaser();
   updateSpawning(dt);
@@ -1195,6 +1282,7 @@ function simulate(dt) {
   updateBolts(dt);
   updateShedSegs(dt);
   updateOrbs(dt);
+  if (C.run.abilities) { updatePickups(dt); if (C.run.supplyEvery && (supplyT -= dt) <= 0) { supplyT = C.run.supplyEvery; spawnSupply(); } }
   updateFx(dt);
   updateCamera(dt);
   if (pendingLevels > 0 && S === 'play') openCards();
@@ -1259,7 +1347,7 @@ function updateMenu(items, y0) {
 }
 /* ---- MODE SELECT screen: a grid of icon tiles (3 per row); the highlighted tile shows its rules underneath ---- */
 let modeSel = 0;
-const MS = { cols: 3, x0: 17, y0: 24, w: 90, h: 54, gx: 8, gy: 6 };
+const MS = { cols: 4, x0: 17, y0: 24, w: 67, h: 54, gx: 6, gy: 6 };
 const MS_BACK = { x: 125, y: 163, w: 70, h: 13 };
 const msRect = i => ({ x: MS.x0 + (i % MS.cols) * (MS.w + MS.gx), y: MS.y0 + ((i / MS.cols) | 0) * (MS.h + MS.gy), w: MS.w, h: MS.h });
 const inRect = (p, r) => p.x >= r.x && p.x < r.x + r.w && p.y >= r.y && p.y < r.y + r.h;
@@ -1312,6 +1400,13 @@ const MODE_ICONS = {
     const hx = cx + 16, hy = cy + Math.sin(t * 2.5) * 5, r = on ? 9 + Math.sin(t * 6) * 1.5 : 9;
     ring(hx, hy, r, COL.orange);
     for (const [dx, dy, w, h] of [[-r - 4, 0, 4, 1], [r + 1, 0, 4, 1], [0, -r - 4, 1, 4], [0, r + 1, 1, 4]]) px(hx + dx, hy + dy, w, h, COL.orange);
+  },
+  loot(cx, cy, on, t) {                                    // a rival snake chasing a dropped ability gem (L3)
+    for (let i = 4; i >= 0; i--) { const x = cx + 12 - i * 6, y = cy + Math.sin(t * 2.5 - i * 0.9) * 3; box(x, y, i ? 5 : 8, i ? 5 : 8, i ? COL.rival : COL.rivalHead); }
+    const bob = Math.sin(t * 5) * 2, col = on && ((t * 6) | 0) % 2 ? '#FFFFFF' : '#6FF0FF';
+    diamond(cx - 18, cy + bob, 5, col); px(cx - 19, cy + bob - 1, 2, 2, '#FFFFFF');
+    textC('L3', cx - 18, cy - 15 + bob, '#FFFFFF', 1);
+    px(cx + 12, cy - 12, 2, 2, '#FF5A5A'); px(cx + 4, cy - 12, 2, 2, '#FF5A5A');
   },
   hard(cx, cy, on, t) {                                    // a skull
     const gl = on && ((t * 6) | 0) % 2 ? '#FF6A4A' : COL.dark;
@@ -1487,6 +1582,12 @@ function drawWorld() {
   }
   // orbs
   for (const o of orbs) if (o.active) box(o.x, o.y, 3, 3, COL.orb);
+  for (const u of ups) {                                 // ability pickups: a bobbing gem with a label (L=laser, F=freeze, S=shield)
+    if (!u.active || (u.life < 5 && ((u.life * 6) | 0) % 2)) continue;
+    const bob = Math.sin(runT * 5 + u.x) * 1.5, col = u.set.laser >= u.set.freeze && u.set.laser >= u.set.shield ? '#6FF0FF' : u.set.freeze >= u.set.shield ? '#BFE6FF' : '#FFD84A';
+    diamond(u.x, u.y + bob, 4, col); px(u.x - 1, u.y + bob - 1, 2, 2, '#FFFFFF');
+    textC(setLabel(u.set), u.x, u.y - 13 + bob, '#FFFFFF', 1);
+  }
   // shed segments waiting to explode (flash faster as the fuse burns down)
   for (const s of shedSegs) {
     const ph = (C.shed.fuse - s.t) / C.shed.fuse;
@@ -1497,7 +1598,7 @@ function drawWorld() {
   for (let i = 0; i < MAXE; i++) {
     const e = enemies[i];
     if (!e.active) continue;
-    const col = e.flash > 0 ? '#FFFFFF' : e.atk > 0 ? COL.orange : (e.owner >= 0 ? (rivals[e.owner].brute ? (e.seg === 0 ? COL.bruteHead : COL.brute) : (e.seg === 0 ? COL.rivalHead : COL.rival)) : e.boss ? COL.boss : COL.enemy);
+    const col = e.flash > 0 ? '#FFFFFF' : (e.owner >= 0 && C.run.abilities && rivalFreeze > 0) ? '#9FD8FF' : e.atk > 0 ? COL.orange : (e.owner >= 0 ? (rivals[e.owner].brute ? (e.seg === 0 ? COL.bruteHead : COL.brute) : (e.seg === 0 ? COL.rivalHead : COL.rival)) : e.boss ? COL.boss : COL.enemy);
     if (e.boss) {
       box(e.x, e.y, 25, 25, col);
       g.fillStyle = COL.dark; g.fillRect(R(e.x) - 7, R(e.y) - 5, 4, 4); g.fillRect(R(e.x) + 4, R(e.y) - 5, 4, 4);
@@ -1508,6 +1609,16 @@ function drawWorld() {
       for (const sd of [-1, 1]) g.fillRect(R(e.x + dx * 1.5 * m - dy * 2 * m * sd), R(e.y + dy * 1.5 * m + dx * 2 * m * sd), m, m);
     } else if (e.owner >= 0 && rivals[e.owner].brute) box(e.x, e.y, 10, 10, col);
     else box(e.x, e.y, 5, 5, col);
+  }
+  if (C.run.abilities) for (const r of rivals) {         // what each armed rival is holding, and its aiming line
+    if (!r.active) continue;
+    const h = enemies[r.idx[0]], lab = setLabel(r.ab);
+    if (lab) textC(lab, h.x, h.y - 12 - (r.brute ? 6 : 0), '#FF8A8A', 1);
+    if (r.aimT > 0) {
+      const u = { x: Math.cos(r.aimAng), y: Math.sin(r.aimAng) }, on = ((r.aimT * 12) | 0) % 2 === 0;
+      for (let d = 8; d < C.rival.laserLen; d += 5) px(h.x + u.x * d, h.y + u.y * d, on ? 2 : 1, on ? 2 : 1, '#FF5A5A');
+      textC('!', head.x, head.y - 14, '#FF5A5A', 2);
+    }
   }
   // boss teleport marker: orange ring where it will land
   for (const bb of bossList) if (bb.active && bb.tele > 0) {
@@ -1522,7 +1633,7 @@ function drawWorld() {
     const L = Math.hypot(bm.x2 - bm.x1, bm.y2 - bm.y1), n = (L / 2) | 0;
     const w = Math.max(2, R(bm.w * clamp(bm.life / C.laser.beamLife, 0, 1))), wi = Math.max(1, (w / 3) | 0);
     for (let pass = 0; pass < 2; pass++) {
-      const ww = pass ? wi : w; g.fillStyle = pass ? '#FFFFFF' : '#6FF0FF';
+      const ww = pass ? wi : w; g.fillStyle = pass ? '#FFFFFF' : (bm.col || '#6FF0FF');
       for (let i = 0; i <= n; i++) g.fillRect(R(bm.x1 + (bm.x2 - bm.x1) * i / n) - (ww >> 1), R(bm.y1 + (bm.y2 - bm.y1) * i / n) - (ww >> 1), ww, ww);
     }
   }
@@ -1561,8 +1672,14 @@ function drawHUD() {
   text('LV ' + level, 4, VH - 13, COL.ui, 1);
   // next-segment weapon
   const lOk = laserReady();
-  text(C.run.laserFree ? 'E:LASER' : 'E:LASER -' + C.laser.cost, 34, VH - 13, lOk ? '#6FF0FF' : COL.dim, 1);
+  text(C.run.abilities ? 'E:LASER X' + stock.laser : C.run.laserFree ? 'E:LASER' : 'E:LASER -' + C.laser.cost, 34, VH - 13, lOk ? '#6FF0FF' : COL.dim, 1);
   if (C.run.laserFree && !lOk) { const lf = 1 - laserCd / C.laser.cooldown; g.fillStyle = COL.dark; g.fillRect(33, VH - 6 - 1, 32, 3); g.fillStyle = '#6FF0FF'; g.fillRect(34, VH - 6, R(30 * lf), 1); }
+  if (C.run.abilities) {
+    const fz = 'SPACE:FREEZE X' + stock.freeze; text(fz, VW - 4 - textW(fz, 1), VH - 13, stock.freeze > 0 && rivalFreeze <= 0 ? '#BFE6FF' : COL.dim, 1);
+    if (stock.shield > 0) { const sh = 'SHIELD X' + stock.shield; text(sh, VW - 4 - textW(sh, 1), VH - 21, '#FFD84A', 1); }
+    text('POINTS ' + points, 4, 38, COL.orb, 1);
+    if (rivals.some(r => r.active && r.aimT > 0) && ((runT * 8) | 0) % 2 === 0) textC('DODGE THE LASER!', VW / 2, 44, '#FF5A5A', 1);
+  }
   if (C.run.rivalKills) text('RIVALS ' + Math.min(rivalKills, C.run.rivalKills) + '/' + C.run.rivalKills, 4, 31, COL.rivalHead, 1);
   if (C.run.boss && !bossSpawned) text('BOSS IN ' + fmt(Math.max(0, C.boss.time - runT)), 4, 31, COL.dim, 1);
   text('NEXT', VW / 2 + 14, VH - 13, COL.dim, 1);
@@ -1681,10 +1798,10 @@ function drawPause() {
 function drawTouchUI() {
   if (!touch.enabled || S !== 'play') return;
   g.setTransform(1, 0, 0, 1, 0, 0);
-  for (const b of (C.run.shed ? [TB.shed, TB.laser] : [TB.laser])) {
-    const ready = b === TB.shed ? shedCd <= 0 : laserReady();
+  for (const b of ((C.run.shed || C.run.abilities) ? [TB.shed, TB.laser] : [TB.laser])) {
+    const ready = b === TB.shed ? (C.run.abilities ? stock.freeze > 0 && rivalFreeze <= 0 : shedCd <= 0) : laserReady();
     box(b.x, b.y, 28, 28, ready ? '#2c3348' : '#1b2030', ready ? (b === TB.shed ? COL.head : '#6FF0FF') : COL.dark);
-    textC(b.label, b.x, b.y - 2, ready ? COL.ui : COL.dim, 1);
+    textC(b === TB.shed && C.run.abilities ? 'FREEZE' : b.label, b.x, b.y - 2, ready ? COL.ui : COL.dim, 1);
   }
   box(TB.pause.x, TB.pause.y, 12, 12, '#1b2030', COL.dim);
   g.fillStyle = COL.ui; g.fillRect(TB.pause.x - 3, TB.pause.y - 3, 2, 6); g.fillRect(TB.pause.x + 1, TB.pause.y - 3, 2, 6);
@@ -1971,7 +2088,7 @@ function autopilotThink() {
       if (C.rival.laserOnly && e.seg === 0) {                                          // hunt mode: close in to laser range, then keep away from the head
         const dx = hx - e.x, dy = hy - e.y, d = Math.hypot(dx, dy) || 1;
         if (d > 105) { fx -= dx / d * 1.6; fy -= dy / d * 1.6; } else push(e.x, e.y, 75, 3.5);
-      } else push(e.x, e.y, e.seg === 0 ? 70 : 38, e.seg === 0 ? 3 : 1.5);
+      } else push(e.x, e.y, e.seg === 0 ? 70 : (C.rival.lethal ? 46 : 38), e.seg === 0 ? 3 : (C.rival.lethal ? 3.4 : 1.5));
     }
     else push(e.x, e.y, 34, 0.9);
   }
@@ -1986,6 +2103,16 @@ function autopilotThink() {
     const s = segs[i], dx = s.x - hx, dy = s.y - hy;
     if (dx * dx + dy * dy < 24 * 24 && dx * dirx + dy * diry > -4) push(s.x, s.y, 24, 2.5);
   }
+  if (C.run.abilities) {
+    for (const r of rivals) {                              // keep out of any rival's red aiming line
+      if (!r.active || r.aimT <= 0) continue;
+      const h = enemies[r.idx[0]], ux = Math.cos(r.aimAng), uy = Math.sin(r.aimAng), dx = hx - h.x, dy = hy - h.y, along = dx * ux + dy * uy, side = -dx * uy + dy * ux;
+      if (along > -10 && along < C.rival.laserLen + 10 && Math.abs(side) < 26) { const sg = side >= 0 ? 1 : -1; fx += -uy * sg * 9; fy += ux * sg * 9; }
+    }
+    let bu = null, bud = 170 * 170;                         // ability pickups are worth a detour
+    for (const u of ups) { if (!u.active) continue; const dx = u.x - hx, dy = u.y - hy, d2 = dx * dx + dy * dy; if (d2 < bud) { bud = d2; bu = u; } }
+    if (bu) { const dx = bu.x - hx, dy = bu.y - hy, d = Math.hypot(dx, dy) || 1; fx += dx / d * 2.2; fy += dy / d * 2.2; }
+  }
   // orbs: nearest within reach
   let bo = null, bd = 120 * 120;
   for (const o of orbs) { if (!o.active) continue; const dx = o.x - hx, dy = o.y - hy, d = dx * dx + dy * dy; if (d < bd) { bd = d; bo = o; } }
@@ -1996,7 +2123,8 @@ function autopilotThink() {
 
   // abilities (checked a few times per second)
   if (apTick % 5 === 0) {
-    if (laserCd <= 0 && (C.run.laserFree || segs.length > C.laser.cost + (C.rival.laserOnly ? 0 : 4))) {
+    if (C.run.abilities && stock.freeze > 0 && rivalFreeze <= 0 && rivals.some(r => r.active && Math.hypot(enemies[r.idx[0]].x - hx, enemies[r.idx[0]].y - hy) < 60)) useFreeze();
+    if (laserReady() && (C.run.abilities || C.run.laserFree || segs.length > C.laser.cost + (C.rival.laserOnly ? 0 : 4))) {
       let c = 0;
       for (let i = 0; i < MAXE; i++) {
         const e = enemies[i];
