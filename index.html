@@ -93,7 +93,7 @@ const CONFIG = {
 };
 
 const C = CONFIG;
-C.run = { weapons: true, shed: true, boss: true, rampTime: 0, bosses: 1, swarm: true, laserFree: false, abilities: false, startLaser: 0, supplyEvery: 0, dropLife: 25, pickChase: 140, bruteRivals: 0, rivalKills: 0, rivalCap: 0, orbEvery: 0, orbCap: 40 };   // boss: has a boss; rampTime: ramp seconds (0 = boss.time); bosses: how many; swarm: small enemies spawn; laserFree: laser costs no segments
+C.run = { weapons: true, shed: true, boss: true, rampTime: 0, bosses: 1, swarm: true, laserFree: false, abilities: false, startLaser: 0, supplyEvery: 0, mercyAfter: 0, dropLife: 25, pickChase: 140, bruteRivals: 0, rivalKills: 0, rivalCap: 0, orbEvery: 0, orbCap: 40 };   // boss: has a boss; rampTime: ramp seconds (0 = boss.time); bosses: how many; swarm: small enemies spawn; laserFree: laser costs no segments
 /* ===================== GAME MODES =====================
    A mode is just a set of CONFIG overrides applied on top of the pristine defaults (BASE) when you pick it.
    Add a mode = add one entry here: { id, name, desc, set: { section: { key: value } } }. */
@@ -105,7 +105,7 @@ const MODES = [
   { id: 'endless', name: 'ENDLESS',   desc: 'NO BOSS. THE SWARM NEVER STOPS GROWING', set: { run: { boss: false, rampTime: 240 }, enemy: { rampTo: 3.5 } } },
   { id: 'duel',    name: 'LASER DUEL', desc: 'INFINITE LASER. NO SWARM. KILL BOTH BOSSES', set: { run: { boss: true, bosses: 2, swarm: false, laserFree: true }, boss: { time: 2, hp: 130, teleportEvery: 4.5, blockEvery: 2.6, blockLife: 8 }, laser: { cooldown: 1.4, damage: 14 }, rival: { first: 1e9 }, snake: { startSegs: 6 } } },
   { id: 'hunt',    name: 'RIVAL HUNT', desc: 'HUNT 5 DEADLY RIVALS (BRUTE = 2). LASER ONLY', set: { run: { weapons: false, shed: false, bruteRivals: 1, boss: false, swarm: false, rampTime: 150, rivalKills: 5, rivalCap: 3, orbEvery: 0.7, orbCap: 45 }, rival: { first: 3, every: 6, hp: 16, speed: 55, eats: true, laserOnly: true, lethal: true, eatPerSeg: 2, turnRate: 105 }, laser: { cost: 1, width: 14, cooldown: 0.8 }, snake: { startSegs: 8 } } },
-  { id: 'loot',    name: 'RIVAL LOOT', desc: 'KILL RIVALS FOR ABILITIES. THEY STEAL THEM TOO', set: { run: { weapons: false, shed: false, abilities: true, startLaser: 6, supplyEvery: 11, boss: false, swarm: false, rampTime: 150, rivalKills: 5, rivalCap: 3, orbEvery: 0.6, orbCap: 50 }, rival: { first: 3, every: 6, hp: 12, speed: 52, eats: true, laserOnly: true, lethal: true, eatPerSeg: 3 }, laser: { cost: 0, width: 14, cooldown: 0.8 }, snake: { startSegs: 6 } } },
+  { id: 'loot',    name: 'RIVAL LOOT', desc: 'KILL RIVALS FOR ABILITIES. THEY STEAL THEM TOO', set: { run: { weapons: false, shed: false, abilities: true, startLaser: 6, supplyEvery: 8, mercyAfter: 4, boss: false, swarm: false, rampTime: 150, rivalKills: 5, rivalCap: 3, orbEvery: 0.6, orbCap: 50 }, rival: { first: 3, every: 6, hp: 12, speed: 52, eats: true, laserOnly: true, lethal: true, eatPerSeg: 3 }, laser: { cost: 0, width: 14, cooldown: 0.8 }, snake: { startSegs: 6 } } },
   { id: 'hard',    name: 'HARD',      desc: 'TOUGHER SWARM, EARLY RIVALS, ANGRY BOSS', set: { enemy: { spawnBase: 2.8, hpPerMinute: 0.45 }, rival: { first: 12, every: 11 }, boss: { hp: 170, teleportEvery: 2.6 }, orb: { dropChance: 0.85 } } },
 ];
 let modeIdx = 0, bossList = [], rivalKills = 0, orbT = 0, points = 0, stock = { laser: 0, freeze: 0, shield: 0 }, rivalFreeze = 0, supplyT = 0, rivalSpawned = 0, rivalMsg = '';
@@ -493,7 +493,7 @@ function newRun() {
   for (const a of [enemies, bolts, orbs, parts, rings, beams]) for (const o of a) o.active = false;
   maxLen = C.snake.startSegs; newBest = false;
   runT = 0; kills = 0; level = 1; xp = 0; xpNeed = C.xp.base; orbCount = 0; pendingLevels = 0;
-  hitstop = 0; pendingWin = false; shake = 0; bannerT = 0; bossSpawned = false; boss = null; bossList = []; rivalKills = 0; orbT = 0; points = 0; rivalFreeze = 0; supplyT = 6; stock = { laser: C.run.startLaser, freeze: 0, shield: 0 }; for (const u of ups) u.active = false; rivalSpawned = 0; rivalMsg = '';
+  hitstop = 0; pendingWin = false; shake = 0; bannerT = 0; bossSpawned = false; boss = null; bossList = []; rivalKills = 0; orbT = 0; points = 0; rivalFreeze = 0; supplyT = 5; zeroT = 0; stock = { laser: C.run.startLaser, freeze: 0, shield: 0 }; for (const u of ups) u.active = false; rivalSpawned = 0; rivalMsg = '';
   deathMsg = 'THE SWARM GOT YOU'; rivalT = C.rival.first; rivalBannerT = 0; for (const r of rivals) r.active = false; lvlBannerT = 0; tipT = 0; tipIdx = 0; laserCd = 0; spawnT = 1.0; shedCd = 0; lockT = 0; sel = 1;
   P = { speed: 0, turn: 0, orb: 0, weapon: C.run.weapons ? 'spitter' : 'plain' };
   shedSegs = []; blocks = [];
@@ -611,7 +611,7 @@ function hurtHead(n, invuln, nonLethal) {
   if (segs.length === 0) { sfx('die'); endRun('lose'); } else sfx('hurt');
 }
 // ---- ability modes: pickups, freeze, shield, rival lasers ----
-const DROP_SETS = [{ laser: 3 }, { laser: 2, freeze: 1 }, { laser: 1, shield: 1 }, { freeze: 2 }, { laser: 4 }, { shield: 1 }];
+const DROP_SETS = [{ laser: 3 }, { laser: 2, freeze: 1 }, { laser: 2, shield: 1 }, { laser: 4 }, { laser: 3, shield: 1 }, { laser: 3 }];   // every drop has lasers
 const setLabel = st => [st.laser ? 'L' + st.laser : '', st.freeze ? 'F' + st.freeze : '', st.shield ? 'S' + st.shield : ''].filter(Boolean).join(' ');
 function dropPickup(x, y, extra) {                       // a dead rival drops a random ability set (plus whatever it had collected)
   const u = takeFree(ups); if (!u) return;
@@ -620,14 +620,28 @@ function dropPickup(x, y, extra) {                       // a dead rival drops a
   u.active = true; u.x = clamp(x, 8, AW - 8); u.y = clamp(y, 8, AH - 8); u.life = C.run.dropLife; u.set = st;
   spawnRing(u.x, u.y, 2, 16, 0.3, '#FFFFFF');
 }
-const SUPPLY_SETS = [{ laser: 2 }, { laser: 2 }, { laser: 1, shield: 1 }, { freeze: 1 }];
+const SUPPLY_SETS = [{ laser: 2 }, { laser: 2 }, { laser: 3 }, { laser: 1, shield: 1 }, { freeze: 1 }];
 function spawnSupply() {                                 // a free supply crate somewhere on the map: you AND the rivals can take it
   const u = takeFree(ups); if (!u) return;
   const base = SUPPLY_SETS[(rnd() * SUPPLY_SETS.length) | 0];
   u.active = true; u.x = 30 + rnd() * (AW - 60); u.y = 30 + rnd() * (AH - 60); u.life = C.run.dropLife; u.set = { laser: base.laser || 0, freeze: base.freeze || 0, shield: base.shield || 0 };
   spawnRing(u.x, u.y, 2, 16, 0.3, '#FFFFFF');
 }
-function updatePickups(dt) {                             // you collect them by touching them
+let zeroT = 0;
+function mercyCrate() {                                  // out of laser charges for a while: a guaranteed crate appears close to you
+  const u = takeFree(ups); if (!u) return;
+  for (let t = 0; t < 12; t++) {
+    const a = head.ang + (rnd() * 2 - 1) * 1.1, d = 70 + rnd() * 40, x = head.x + Math.cos(a) * d, y = head.y + Math.sin(a) * d;
+    if (x > 30 && x < AW - 30 && y > 30 && y < AH - 30) { u.x = x; u.y = y; break; }
+    u.x = clamp(x, 30, AW - 30); u.y = clamp(y, 30, AH - 30);
+  }
+  u.active = true; u.life = C.run.dropLife; u.set = { laser: 2, freeze: 0, shield: 0 };
+  spawnRing(u.x, u.y, 2, 18, 0.3, '#6FF0FF'); toast('LASER CRATE NEARBY');
+}
+function updatePickups(dt) {
+  if (C.run.mercyAfter) {
+    if (stock.laser > 0) zeroT = 0; else if ((zeroT += dt) > C.run.mercyAfter && !ups.some(u => u.active && u.set.laser)) { mercyCrate(); zeroT = -C.run.mercyAfter; }
+  }                             // you collect them by touching them
   for (const u of ups) {
     if (!u.active) continue;
     if ((u.life -= dt) <= 0) { u.active = false; continue; }
