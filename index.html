@@ -98,6 +98,7 @@ C.run = { weapons: true, shed: true, boss: true, rampTime: 0, bosses: 1, swarm: 
    A mode is just a set of CONFIG overrides applied on top of the pristine defaults (BASE) when you pick it.
    Add a mode = add one entry here: { id, name, desc, set: { section: { key: value } } }. */
 C.radar = { on: true, behindRange: 110, behindArc: 220 };   // rival radar: edge arrows for off-screen rivals + a chevron beside your head for close rivals BEHIND you (arc = degrees of the rear zone)
+C.bot = { reaction: 0.3 };                                    // autopilot reaction time in SECONDS: it sees enemies where they were this long ago (0 = perfect, instant)
 const BASE = structuredClone(CONFIG);
 const MODES = [
   { id: 'classic', name: 'CLASSIC',   desc: 'SURVIVE 3:00, THEN KILL THE MINI-BOSS', set: {} },
@@ -489,7 +490,7 @@ const pX = new Float64Array(PN), pY = new Float64Array(PN), pD = new Float64Arra
 let pCount = 0, pTotal = 0, pLastX = 0, pLastY = 0;
 
 function newRun() {
-  applyMode(modeIdx);
+  applyMode(modeIdx); apFill = 0;
   for (const a of [enemies, bolts, orbs, parts, rings, beams]) for (const o of a) o.active = false;
   maxLen = C.snake.startSegs; newBest = false;
   runT = 0; kills = 0; level = 1; xp = 0; xpNeed = C.xp.base; orbCount = 0; pendingLevels = 0;
@@ -2111,10 +2112,22 @@ function drawGuide() {
 // shed / laser / cards on its own. It only ever produces a steering vector + ability presses, exactly
 // like a player would, so it's a fair test of difficulty.
 let autopilot = false, apTick = 0, cardWait = 0;
+// Reaction time = PERCEPTION delay: the bot knows its own position instantly, but sees enemies where they were C.bot.reaction seconds ago
+// (and notices a rival's red aiming line that long after it appears). Walls, pickups and its own body are not delayed.
+const AP_N = 64; let apBuf = null, apFill = 0;
+function apView() {
+  if (!apBuf || apBuf[0].x.length !== MAXE) apBuf = Array.from({ length: AP_N }, () => ({ x: new Float32Array(MAXE), y: new Float32Array(MAXE), a: new Uint8Array(MAXE) }));
+  const w = apBuf[apTick % AP_N];
+  for (let i = 0; i < MAXE; i++) { const e = enemies[i]; w.x[i] = e.x; w.y[i] = e.y; w.a[i] = e.active ? 1 : 0; }
+  const lag = Math.min(AP_N - 1, Math.round(C.bot.reaction * 60), apFill);
+  apFill++;
+  return apBuf[(apTick - lag + AP_N * 4) % AP_N];
+}
 const ap = { x: 1, y: 0 };
 const CARD_PREF = ['turn', 'seg', 'spike', 'spitter', 'orb', 'speed'];
 function autopilotThink() {
   apTick++;
+  const vw = apView();                                      // delayed picture of the enemies
   const hx = head.x, hy = head.y, dirx = Math.cos(head.ang), diry = Math.sin(head.ang);
   let fx = dirx * 0.4, fy = diry * 0.4;                    // mild forward bias => less jitter
   const push = (ex, ey, rad2, w) => {                      // repel from a point inside radius rad2
@@ -2133,20 +2146,21 @@ function autopilotThink() {
   let nearThreat = 0;
   for (let i = 0; i < MAXE; i++) {
     const e = enemies[i];
-    if (!e.active) continue;
+    if (!vw.a[i]) continue;
+    const ex = vw.x[i], ey = vw.y[i];
     if (e.boss) {
-      const dx = hx - e.x, dy = hy - e.y, d = Math.hypot(dx, dy) || 1;
+      const dx = hx - ex, dy = hy - ey, d = Math.hypot(dx, dy) || 1;
       if (d < 50) { const k = (50 - d) / 50 * 6; fx += dx / d * k; fy += dy / d * k; nearThreat += k; }
       else if (d > (C.run.laserFree ? 105 : 70)) { const k = C.run.laserFree ? 1.5 : 0.8; fx -= dx / d * k; fy -= dy / d * k; }   // stay in weapon range (duel: close in and line up the laser)
       else { fx += -dy / d * 0.9; fy += dx / d * 0.9; }                          // circle the boss
       if (e.tele > 0) push(e.tx, e.ty, C.boss.slamRadius + 45, 8);               // keep clear of the landing ring
     } else if (e.owner >= 0) {
       if (C.rival.laserOnly && e.seg === 0) {                                          // hunt mode: close in to laser range, then keep away from the head
-        const dx = hx - e.x, dy = hy - e.y, d = Math.hypot(dx, dy) || 1;
-        if (d > 105) { fx -= dx / d * 1.6; fy -= dy / d * 1.6; } else push(e.x, e.y, 75, 3.5);
-      } else push(e.x, e.y, e.seg === 0 ? 70 : (C.rival.lethal ? 46 : 38), e.seg === 0 ? 3 : (C.rival.lethal ? 3.4 : 1.5));
+        const dx = hx - ex, dy = hy - ey, d = Math.hypot(dx, dy) || 1;
+        if (d > 105) { fx -= dx / d * 1.6; fy -= dy / d * 1.6; } else push(ex, ey, 75, 3.5);
+      } else push(ex, ey, e.seg === 0 ? 70 : (C.rival.lethal ? 46 : 38), e.seg === 0 ? 3 : (C.rival.lethal ? 3.4 : 1.5));
     }
-    else push(e.x, e.y, 34, 0.9);
+    else push(ex, ey, 34, 0.9);
   }
   for (const b of blocks) {                                // boss walls are lethal: repel the head AND a look-ahead point
     const bx = b.x + b.s / 2, by = b.y + b.s / 2;
@@ -2161,7 +2175,7 @@ function autopilotThink() {
   }
   if (C.run.abilities) {
     for (const r of rivals) {                              // keep out of any rival's red aiming line
-      if (!r.active || r.aimT <= 0) continue;
+      if (!r.active || r.aimT <= 0 || r.aimT > C.rival.aimTime - C.bot.reaction) continue;   // not noticed yet
       const h = enemies[r.idx[0]], ux = Math.cos(r.aimAng), uy = Math.sin(r.aimAng), dx = hx - h.x, dy = hy - h.y, along = dx * ux + dy * uy, side = -dx * uy + dy * ux;
       if (along > -10 && along < C.rival.laserLen + 10 && Math.abs(side) < 26) { const sg = side >= 0 ? 1 : -1; fx += -uy * sg * 9; fy += ux * sg * 9; }
     }
@@ -2175,34 +2189,38 @@ function autopilotThink() {
   if (bo) { const dx = bo.x - hx, dy = bo.y - hy, d = Math.hypot(dx, dy) || 1; fx += dx / d * 1.3; fy += dy / d * 1.3; }
   // gentle pull toward the middle so it doesn't hug walls
   fx += (AW / 2 - hx) / AW * 0.6; fy += (AH / 2 - hy) / AH * 0.6;
-  const m = Math.hypot(fx, fy) || 1; ap.x = fx / m; ap.y = fy / m;
+  const m = Math.hypot(fx, fy) || 1;
+  ap.x = fx / m; ap.y = fy / m;
+  const cmd = { laser: false, shed: false, freeze: false };
 
   // abilities (checked a few times per second)
   if (apTick % 5 === 0) {
-    if (C.run.abilities && stock.freeze > 0 && rivalFreeze <= 0 && rivals.some(r => r.active && Math.hypot(enemies[r.idx[0]].x - hx, enemies[r.idx[0]].y - hy) < 60)) useFreeze();
+    if (C.run.abilities && stock.freeze > 0 && rivalFreeze <= 0 && rivals.some(r => r.active && Math.hypot(vw.x[r.idx[0]] - hx, vw.y[r.idx[0]] - hy) < 60)) cmd.freeze = true;
     if (laserReady() && (C.run.abilities || C.run.laserFree || segs.length > C.laser.cost + (C.rival.laserOnly ? 0 : 4))) {
       let c = 0;
       for (let i = 0; i < MAXE; i++) {
         const e = enemies[i];
-        if (!e.active) continue;
-        const dx = e.x - hx, dy = e.y - hy, along = dx * dirx + dy * diry;
+        if (!vw.a[i]) continue;
+        const dx = vw.x[i] - hx, dy = vw.y[i] - hy, along = dx * dirx + dy * diry;
         if (along > 0 && along < C.laser.length && Math.abs(-dx * diry + dy * dirx) < C.laser.width / 2 + e.r) c += e.boss ? 8 : e.owner >= 0 && C.rival.laserOnly ? 3 : 1;
       }
-      if (c >= (C.rival.laserOnly ? 3 : 6)) doLaser();
+      if (c >= (C.rival.laserOnly ? 3 : 6)) cmd.laser = true;
     }
     if (C.run.shed && shedCd <= 0 && segs.length >= 9) {
       const third = Math.floor(segs.length / 3); let c = 0;
       for (let i = 0; i < MAXE; i++) {
-        const e = enemies[i];
-        if (!e.active || e.owner >= 0 && false) continue;
+        if (!vw.a[i]) continue;
         for (let k = segs.length - third; k < segs.length; k += 2) {
-          const dx = e.x - segs[k].x, dy = e.y - segs[k].y;
+          const dx = vw.x[i] - segs[k].x, dy = vw.y[i] - segs[k].y;
           if (dx * dx + dy * dy < 26 * 26) { c++; break; }
         }
       }
-      if (c >= 6) doShed();
+      if (c >= 6) cmd.shed = true;
     }
   }
+  if (cmd.freeze) useFreeze();
+  if (cmd.laser) doLaser();
+  if (cmd.shed) doShed();
 }
 function autopilotPickCard() {
   for (const id of CARD_PREF) { const i = cardChoices.findIndex(c => c.id === id); if (i >= 0) return i; }
