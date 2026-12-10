@@ -1641,6 +1641,7 @@ function drawWorld() {
   // snake: tail first, head last so the head is always on top
   for (let i = segs.length - 1; i >= 0; i--) drawWeapon(segs[i].type, segs[i].x, segs[i].y);
   drawHead();
+  drawShieldBubble();
   // fx
   for (const p of parts) if (p.active) { g.fillStyle = p.color; g.fillRect(R(p.x), R(p.y), p.size, p.size); }
   for (const r of rings) if (r.active) ring(r.x, r.y, r.r, r.color);
@@ -1681,6 +1682,21 @@ function drawRivalRadar() {
       arrowAt(hx + ux * 20, hy + uy * 20, ux, uy, blinkOn ? '#FFFFFF' : col);
     }
   }
+}
+function drawShieldBubble() {                            // a glass "astronaut helmet" around the head while you hold a shield (extra outer rim per extra shield)
+  if (!C.run.abilities || !head || (stock.shield <= 0 && !(head.invuln > 0 && head.invuln < 1.5))) return;
+  const hx = head.x, hy = head.y, pulse = Math.sin(runT * 4) * 0.5, n = Math.min(3, Math.max(1, stock.shield));
+  const flick = stock.shield <= 0 && ((head.invuln * 14) | 0) % 2;               // just used: the bubble flickers out
+  for (let k = 0; k < n; k++) {
+    const r = 11 + k * 3 + pulse;
+    g.beginPath(); g.arc(hx, hy, r, 0, TAU);
+    if (k === 0) { g.fillStyle = flick ? 'rgba(255,255,255,0.45)' : 'rgba(150,220,255,0.30)'; g.fill(); }        // glass
+    g.lineWidth = k === 0 ? 1.6 : 1.1; g.strokeStyle = k === 0 ? '#FFD84A' : 'rgba(255,216,74,0.65)'; g.stroke();     // gold helmet rim
+  }
+  const r0 = 11 + pulse;
+  g.beginPath(); g.arc(hx, hy, r0 - 2.5, Math.PI * 1.05, Math.PI * 1.45); g.lineWidth = 1.6; g.strokeStyle = 'rgba(255,255,255,0.95)'; g.stroke();   // visor glare
+  g.fillStyle = 'rgba(255,255,255,0.9)'; g.fillRect(R(hx - r0 * 0.55), R(hy - r0 * 0.15), 1, 1);                                                    // sparkle
+  g.beginPath(); g.arc(hx, hy, r0 - 2.5, Math.PI * 0.1, Math.PI * 0.3); g.lineWidth = 1; g.strokeStyle = 'rgba(255,255,255,0.5)'; g.stroke();          // faint reflection
 }
 function drawHUD() {
   drawRivalRadar();
