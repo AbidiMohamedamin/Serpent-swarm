@@ -39,6 +39,12 @@ Open SELECT MODE on the title screen to see every mode with its rules and your b
 | Hot Potato | No weapons, no swarm. One snake carries a ticking bomb; touching any part of another snake passes it on (no tag-backs for 2 s, and the carrier is faster). Whoever holds it at zero blows up. Last snake alive wins. |
 | Coil | No weapons. Kill a rival by closing a loop of your body around it (head inside, or half its body). Rival heads are deadly, their bodies are safe to cross, and rivals near your body get tangled and slow down. Orbs inside a loop are yours. Coil 5 to win. |
 | Ghost Race | 25 gold gates in a fixed layout with deadly wall blocks. Race the clock; your best run is saved and replays as a ghost, with a split time at every gate. |
+| Starving | You lose a segment every 2.4 s (faster once you are longer than 12). At zero you die. Food comes from orbs and kills. No boss: survive as long as you can. |
+| Gravity Well | Classic plus a drifting black hole that pulls on everything. Enemies that fall in die; touching its core kills you. Flying close gives a speed boost. A second one appears at 1:30. |
+| Light Cycle | No weapons. Every head leaves a glowing trail that kills for 4 s, your own included. Whoever drives into a trail crashes. Cut off 5 rivals to win. |
+| Herder | Sheep run from your head and body: herd them into the pen in the middle. Wolves eat sheep; they fear your head and the laser (1 segment) kills them. Score = sheep penned in 3:00. |
+| Juggernaut | You start huge (60 segments), slow and covered in maces that crush anything touching you. 5 waves of fast laser hunters: a beam on your head costs 5 segments, across your body 2. |
+| Daily | 2-3 twists picked from the date (dark, shrinking, starving, black hole, fast, giant, rival pack, early boss, free laser), the same for everyone that day. The daily best resets each day. |
 
 Modes are CONFIG overrides: add an entry to the `MODES` array near the top of the script.
 

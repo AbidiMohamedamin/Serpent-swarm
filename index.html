@@ -93,13 +93,40 @@ const CONFIG = {
 };
 
 const C = CONFIG;
-C.run = { weapons: true, shed: true, boss: true, rampTime: 0, bosses: 1, swarm: true, laserFree: false, abilities: false, startLaser: 0, supplyEvery: 0, mercyAfter: 0, dropLife: 25, pickChase: 140, bruteRivals: 0, rivalKills: 0, rivalCap: 0, orbEvery: 0, orbCap: 40, dark: false, shrink: false, surviveTime: 0, potato: false, rivalTotal: 0, coil: false, race: false, noLaser: false };   // boss: has a boss; rampTime: ramp seconds (0 = boss.time); bosses: how many; swarm: small enemies spawn; laserFree: laser costs no segments
+C.run = { weapons: true, shed: true, boss: true, rampTime: 0, bosses: 1, swarm: true, laserFree: false, abilities: false, startLaser: 0, supplyEvery: 0, mercyAfter: 0, dropLife: 25, pickChase: 140, bruteRivals: 0, rivalKills: 0, rivalCap: 0, orbEvery: 0, orbCap: 40, dark: false, shrink: false, surviveTime: 0, potato: false, rivalTotal: 0, coil: false, race: false, noLaser: false, starve: 0, gravity: 0, cycle: false, herd: false, jugg: false, juggHit: 4 };   // boss: has a boss; rampTime: ramp seconds (0 = boss.time); bosses: how many; swarm: small enemies spawn; laserFree: laser costs no segments
 /* ===================== GAME MODES =====================
    A mode is just a set of CONFIG overrides applied on top of the pristine defaults (BASE) when you pick it.
    Add a mode = add one entry here: { id, name, desc, set: { section: { key: value } } }. */
 C.radar = { on: true, behindRange: 110, behindArc: 220 };   // rival radar: edge arrows for off-screen rivals + a chevron beside your head for close rivals BEHIND you (arc = degrees of the rear zone)
 C.bot = { reaction: 0.3 };                                    // autopilot reaction time in SECONDS: it sees enemies where they were this long ago (0 = perfect, instant)
 const BASE = structuredClone(CONFIG);
+// DAILY MUTATOR: 2-3 twists picked from the date, the same for everyone that day
+const DAILY_MUTS = [
+  { name: 'DARK', set: { run: { dark: true } } },
+  { name: 'SHRINKING', set: { run: { shrink: true, boss: false, surviveTime: 180, rampTime: 180 }, enemy: { packPerMin: 2.2, spawnMin: 0.9 } } },
+  { name: 'STARVING', set: { run: { starve: 2.2, shed: false, orbEvery: 0.5, orbCap: 30 }, snake: { startSegs: 10, orbsPerSeg: 2 } } },
+  { name: 'BLACK HOLE', set: { run: { gravity: 1 } } },
+  { name: 'FAST', set: { snake: { speed: 86 }, enemy: { swarmerSpeed: 54 } } },
+  { name: 'GIANT', set: { snake: { startSegs: 24 } } },
+  { name: 'RIVAL PACK', set: { rival: { first: 5, every: 8 } } },
+  { name: 'EARLY BOSS', set: { boss: { time: 90, hp: 120 }, run: { rampTime: 90 } } },
+  { name: 'FREE LASER', set: { run: { laserFree: true }, laser: { cooldown: 1.2 } } },
+];
+const DAILY_CLASH = [['SHRINKING', 'EARLY BOSS'], ['STARVING', 'GIANT']];
+const DAILY = (() => {
+  const d = new Date(), date = d.getFullYear() * 10000 + (d.getMonth() + 1) * 100 + d.getDate();
+  let a = date; const r = () => { a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+  for (let k = 0; k < 8; k++) r();
+  const n = r() < 0.5 ? 2 : 3, pick = [];
+  for (let guard = 0; pick.length < n && guard < 100; guard++) {
+    const m = DAILY_MUTS[(r() * DAILY_MUTS.length) | 0];
+    if (pick.includes(m) || pick.some(p => DAILY_CLASH.some(c => c.includes(p.name) && c.includes(m.name)))) continue;
+    pick.push(m);
+  }
+  const set = {};
+  for (const m of pick) for (const k in m.set) set[k] = Object.assign(set[k] || {}, m.set[k]);
+  return { date, names: pick.map(m => m.name), set };
+})();
 const MODES = [
   { id: 'classic', name: 'CLASSIC',   desc: 'SURVIVE 3:00, THEN KILL THE MINI-BOSS', set: {} },
   { id: 'rush',    name: 'BOSS RUSH', desc: 'START LONG. BOSS IN 1:00. FAST AND BRUTAL', set: { boss: { time: 60, hp: 150 }, snake: { startSegs: 14 }, rival: { first: 999 } } },
@@ -122,6 +149,22 @@ const MODES = [
   { id: 'race', name: 'GHOST RACE', desc: 'HIT 25 GOLD GATES IN ORDER. RACE YOUR BEST GHOST', winMsg: 'ALL 25 GATES CLEARED',
     set: { run: { race: true, weapons: false, shed: false, noLaser: true, boss: false, swarm: false }, rival: { first: 1e9 }, snake: { startSegs: 6 } },
     tips: [['FLY THROUGH THE GOLD GATES IN ORDER, AS FAST AS YOU CAN.', 'THE GREY BLOCKS AND THE EDGE ARE DEADLY.'], ['YOUR BEST RUN COMES BACK AS A GHOST TO RACE AGAINST.', 'GREEN SPLIT = AHEAD OF IT. RED = BEHIND.']] },
+  { id: 'starve', name: 'STARVING', desc: 'YOU LOSE A SEGMENT EVERY FEW SECONDS. EAT OR DIE',
+    set: { run: { starve: 2.4, shed: false, boss: false, rampTime: 200, orbEvery: 0.4, orbCap: 36 }, enemy: { rampTo: 3.5 }, snake: { startSegs: 10, orbsPerSeg: 2 } },
+    tips: [['YOU ARE STARVING: A SEGMENT DROPS OFF EVERY 2.4 SECONDS.', 'AT ZERO YOU DIE. EAT ORBS AND KILL ENEMIES FOR FOOD.'], ['THE RED BAR SHOWS WHEN THE NEXT SEGMENT GOES.', 'THE BIGGER YOU GET, THE FASTER YOU GET HUNGRY.']] },
+  { id: 'gravity', name: 'GRAVITY WELL', desc: 'CLASSIC + A DRIFTING BLACK HOLE THAT EATS EVERYTHING', set: { run: { gravity: 1 } },
+    tips: [['A BLACK HOLE PULLS ON EVERYTHING. ENEMIES THAT FALL IN', 'DIE. IF YOU TOUCH ITS CORE, SO DO YOU.'], ['SWING CLOSE TO IT TO GO FASTER, THEN PULL AWAY.', 'A SECOND BLACK HOLE APPEARS AT 1:30.']] },
+  { id: 'cycle', name: 'LIGHT CYCLE', desc: 'YOUR TRAIL IS A DEADLY WALL. CUT OFF 5 RIVALS', winMsg: '5 RIVALS CUT OFF',
+    set: { run: { cycle: true, weapons: false, shed: false, noLaser: true, boss: false, swarm: false, rampTime: 150, rivalKills: 5, rivalCap: 3 }, rival: { first: 2, every: 4, len: 5, speed: 52, turnRate: 110, lethal: true }, snake: { startSegs: 6 } },
+    tips: [['EVERY SNAKE LEAVES A GLOWING TRAIL THAT KILLS FOR 4 S,', 'YOURS TOO. NEVER CROSS A TRAIL, NOT EVEN YOUR OWN.'], ['CUT IN FRONT OF A RIVAL SO IT CRASHES INTO YOUR TRAIL.', 'CUT OFF 5 RIVALS TO WIN.']] },
+  { id: 'herd', name: 'HERDER', desc: 'PUSH SHEEP INTO THE PEN. KEEP THE WOLVES OFF THEM', winMsg: () => penned + ' SHEEP PENNED',
+    set: { run: { herd: true, weapons: false, shed: false, boss: false, swarm: false, surviveTime: 180, rampTime: 9999, rivalCap: 2 }, rival: { first: 15, every: 18, laserOnly: true, hp: 12, speed: 50 }, laser: { cost: 1 }, snake: { startSegs: 14 } },
+    tips: [['SHEEP RUN FROM YOUR HEAD AND YOUR BODY. HERD THEM', 'INTO THE PEN IN THE MIDDLE. EACH ONE SCORES.'], ['RED WOLVES EAT SHEEP. THEY FEAR YOUR HEAD, AND THE', 'LASER (E, COSTS 1 SEGMENT) KILLS THEM. 3:00 ON THE CLOCK.']] },
+  { id: 'jugg', name: 'JUGGERNAUT', desc: 'YOU ARE THE GIANT. CRUSH 5 WAVES OF LASER HUNTERS', winMsg: 'ALL 5 WAVES CRUSHED',
+    set: { run: { jugg: true, juggHit: 5, weapons: false, shed: false, noLaser: true, boss: false, swarm: false, rampTime: 9999 }, rival: { first: 1e9, len: 4, hp: 3, speed: 66, turnRate: 140, abCooldown: 2.2, aimTime: 0.9, laserLen: 200 }, snake: { startSegs: 60, speed: 50, turnRate: 160 } },
+    tips: [['YOU ARE HUGE AND SLOW, AND YOUR BODY IS COVERED IN', 'MACES. HUNTERS THAT TOUCH IT GET CRUSHED.'], ['HUNTERS FIRE LASERS: A HIT ON YOUR HEAD COSTS 5 SEGMENTS,', 'ACROSS YOUR BODY 2. DODGE THE RED LINE. CRUSH 5 WAVES.']] },
+  { id: 'daily', name: 'DAILY', desc: 'TODAY: ' + DAILY.names.join(' + '), set: DAILY.set,
+    tips: [["TODAY'S TWISTS: " + DAILY.names.join(' + ') + '.', 'THE SAME FOR EVERYONE. NEW ONES TOMORROW.']] },
 ];
 let modeIdx = 0, bossList = [], rivalKills = 0, orbT = 0, points = 0, stock = { laser: 0, freeze: 0, shield: 0 }, rivalFreeze = 0, supplyT = 0, rivalSpawned = 0, rivalMsg = '';
 const mode = () => MODES[modeIdx];
@@ -289,6 +332,7 @@ const SAVE_KEY = 'serpent-swarm-save-v1';
 const save = { bestScore: 0, bestKills: 0, wins: 0, runs: 0, musicVol: 6, sfxVol: 8, muted: false, best: {}, modeId: 'classic' };
 try { Object.assign(save, JSON.parse(localStorage.getItem(SAVE_KEY)) || {}); } catch (err) {}
 if (!save.best) save.best = {};
+if (save.dailyDate !== DAILY.date) { save.dailyDate = DAILY.date; save.best.daily = 0; }   // the daily record starts fresh each day
 if (save.bestScore && !save.best.classic) save.best.classic = save.bestScore;   // carry over records from before modes existed
 applyMode(Math.max(0, MODES.findIndex(m => m.id === save.modeId)));
 function writeSave() { try { localStorage.setItem(SAVE_KEY, JSON.stringify(save)); } catch (err) {} }
@@ -506,6 +550,7 @@ let pCount = 0, pTotal = 0, pLastX = 0, pLastY = 0;
 function newRun() {
   applyMode(modeIdx); apFill = 0;
   for (const a of [enemies, bolts, orbs, parts, rings, beams]) for (const o of a) o.active = false;
+  for (const e of enemies) e.sheep = false;
   maxLen = C.snake.startSegs; newBest = false;
   runT = 0; kills = 0; level = 1; xp = 0; xpNeed = C.xp.base; orbCount = 0; pendingLevels = 0;
   hitstop = 0; pendingWin = false; shake = 0; bannerT = 0; bossSpawned = false; boss = null; bossList = []; rivalKills = 0; orbT = 0; points = 0; rivalFreeze = 0; supplyT = 5; zeroT = 0; stock = { laser: C.run.startLaser, freeze: 0, shield: 0 }; for (const u of ups) u.active = false; rivalSpawned = 0; rivalMsg = '';
@@ -569,9 +614,10 @@ function updateHead(dt) {
     const maxT = rad(C.snake.turnRate * (1 + P.turn)) * dt;
     head.ang += clamp(angDiff(head.ang, want), -maxT, maxT);
   }
-  const sp = C.snake.speed * (1 + P.speed) * (stunned ? C.snake.stunSpeed : 1) * (C.run.potato && pot.holder === 'you' ? 1.2 : 1);   // Hot Potato: the bomb carrier is faster
+  const sp = C.snake.speed * (1 + P.speed) * (stunned ? C.snake.stunSpeed : 1) * (C.run.potato && pot.holder === 'you' ? 1.2 : 1) * (C.run.gravity ? gravitySpeed() : 1);   // Hot Potato: the bomb carrier is faster; Gravity Well: slingshot
   head.x += Math.cos(head.ang) * sp * dt;
   head.y += Math.sin(head.ang) * sp * dt;
+  if (C.run.gravity) gravityOnHead(dt);
   if (C.arena.lethalBorder && (head.x < Z.x0 + C.snake.headR || head.x > Z.x1 - C.snake.headR ||
       head.y < Z.y0 + C.snake.headR || head.y > Z.y1 - C.snake.headR)) { killHead(C.run.shrink ? 'THE COLLAPSING WALL GOT YOU' : 'YOU HIT THE ARENA EDGE'); return; }   // DEFEAT: touched the arena edge (or the Collapse wall)
   head.x = clamp(head.x, C.snake.headR, AW - C.snake.headR);
@@ -698,7 +744,7 @@ function spawnEnemy(x, y, isBoss) {
   if (!e) return null;
   const mul = 1 + C.enemy.hpPerMinute * minuteIdx();
   e.active = true; e.boss = !!isBoss; e.x = x; e.y = y;
-  e.flash = 0; e.spikeT = 0; e.atk = 0; e.touchCd = 0; e.ph = rnd() * TAU; e.tele = 0; e.tpT = C.boss.teleportEvery; e.owner = -1;
+  e.flash = 0; e.spikeT = 0; e.atk = 0; e.touchCd = 0; e.ph = rnd() * TAU; e.tele = 0; e.tpT = C.boss.teleportEvery; e.owner = -1; e.sheep = false;
   if (isBoss) { e.hp = e.maxHp = C.boss.hp; e.r = C.boss.r; e.speed = C.boss.speed; e.blockT = C.boss.blockEvery; }
   else { e.hp = e.maxHp = C.enemy.swarmerHp * mul; e.r = C.enemy.swarmerR;
          e.speed = C.enemy.swarmerSpeed * (1 + (rnd() * 2 - 1) * C.enemy.speedJitter); }
@@ -767,6 +813,7 @@ function updateEnemies(dt) {
     if (e.flash > 0) e.flash -= dt;
     e.spikeT -= dt; e.atk -= dt; e.touchCd -= dt;
     if (e.owner >= 0) continue;                          // rival segments are moved by updateRivals()
+    if (e.sheep) { updateSheep(e, dt); continue; }       // Herder: sheep run from you
     if (e.boss && e.tele > 0) {                          // charging a teleport: frozen + flashing orange
       e.tele -= dt; e.atk = 0.12;
       if (e.tele <= 0) bossLand(e);
@@ -809,7 +856,7 @@ function spawnRival() {
     const k = freeEnemyIndex();
     if (k < 0) { for (const j of r.idx) enemies[j].active = false; r.idx.length = 0; return; }
     const e = enemies[k];
-    e.active = true; e.boss = false; e.owner = ri; e.seg = i; e.hp = e.maxHp = 1; e.speed = 0; e.r = brute ? (i === 0 ? C.rival.bruteHeadR : C.rival.bruteBodyR) : (i === 0 ? 4.5 : 3.5);
+    e.active = true; e.boss = false; e.sheep = false; e.owner = ri; e.seg = i; e.hp = e.maxHp = 1; e.speed = 0; e.r = brute ? (i === 0 ? C.rival.bruteHeadR : C.rival.bruteBodyR) : (i === 0 ? 4.5 : 3.5);
     e.x = sp.x - Math.cos(ang) * i * spc; e.y = sp.y - Math.sin(ang) * i * spc;
     e.flash = 0; e.spikeT = 0; e.atk = 0; e.touchCd = 0; e.tele = 0;
     r.idx.push(k);
@@ -819,13 +866,16 @@ function spawnRival() {
   rivalSpawned++;
   if (brute) { r.hp = r.maxHp = r.maxHp * C.rival.bruteHp; rivalMsg = 'BRUTE RIVAL! SLOW, HUGE AND TOUGH'; } else rivalMsg = '';
   rivalBannerT = brute ? 3 : 2.5; sfx('rival');
+  if (C.run.jugg) { r.ab.laser = 999; r.abCd = 1.5 + rnd() * 1.5; r.side = undefined; r.dive = 0; rivalBannerT = 0; }   // hunters: endless laser charges
+  if (C.run.herd) rivalMsg = 'A WOLF IS AFTER YOUR SHEEP! LASER IT (E)';
+  if (C.run.cycle) rivalMsg = 'NEW RIVAL! CUT IT OFF';
 }
 function growRival(r) {                                    // an eating rival gets longer (and tougher)
   if (r.idx.length >= C.rival.maxLen) return;
   const k = freeEnemyIndex();
   if (k < 0) return;
   const last = enemies[r.idx[r.idx.length - 1]], e = enemies[k];
-  e.active = true; e.boss = false; e.owner = rivals.indexOf(r); e.seg = r.idx.length; e.hp = e.maxHp = 1; e.speed = 0; e.r = r.brute ? C.rival.bruteBodyR : 3.5;
+  e.active = true; e.boss = false; e.sheep = false; e.owner = rivals.indexOf(r); e.seg = r.idx.length; e.hp = e.maxHp = 1; e.speed = 0; e.r = r.brute ? C.rival.bruteBodyR : 3.5;
   e.x = last.x; e.y = last.y; e.flash = 0; e.spikeT = 0; e.atk = 0; e.touchCd = 0; e.tele = 0;
   r.idx.push(k); r.maxHp += C.rival.growHp; r.hp += C.rival.growHp;
   spawnRing(last.x, last.y, 2, 14, 0.25, COL.rivalHead);
@@ -836,9 +886,15 @@ function rivalFire(r, h) {
   const bm = takeFree(beams);
   if (bm) { bm.active = true; bm.x1 = h.x; bm.y1 = h.y; bm.x2 = h.x + u.x * L; bm.y2 = h.y + u.y * L; bm.life = 0.3; bm.w = w; bm.ang = r.aimAng; bm.col = '#FF5A5A'; }
   r.ab.laser--; r.aimT = 0; r.abCd = C.rival.abCooldown; sfx('laser'); shake = Math.max(shake, 3);
+  if (C.run.jugg && rnd() < 0.5) r.dive = 2.5;            // Juggernaut: after firing, half the time the hunter dives at your head
   const dx = head.x - h.x, dy = head.y - h.y, along = dx * u.x + dy * u.y, side = Math.abs(-dx * u.y + dy * u.x);
+  if (C.run.jugg && head.invuln <= 0 && segs.some(sg => { const ax = sg.x - h.x, ay = sg.y - h.y, al = ax * u.x + ay * u.y; return al > 0 && al < L && Math.abs(-ax * u.y + ay * u.x) < w / 2 + C.snake.segR; })) {
+    const onHead = along > 0 && along < L && side < w / 2 + C.snake.headR;
+    deathMsg = 'THE HUNTERS CUT YOU DOWN'; hurtHead(onHead ? C.run.juggHit : 2, 1.0); return;   // Juggernaut: head hit = 5 segments, a cut across the body = 2
+  }
   if (along > 0 && along < L && side < w / 2 + C.snake.headR && head.invuln <= 0) {
-    if (!absorbWithShield(r)) killHead('A RIVAL LASER GOT YOU');
+    if (C.run.jugg) { deathMsg = 'THE HUNTERS CUT YOU DOWN'; hurtHead(C.run.juggHit, 1.0); }   // Juggernaut: a hit costs segments
+    else if (!absorbWithShield(r)) killHead('A RIVAL LASER GOT YOU');
   }
 }
 function rivalAbilities(r, h) {
@@ -855,7 +911,7 @@ function updateRivals(dt) {
   for (const r of rivals) {
     if (!r.active) continue;
     const h = enemies[r.idx[0]];
-    if (C.run.abilities) {
+    if (C.run.abilities || C.run.jugg) {
       if (rivalFreeze > 0) { h.atk = 0; if (r.aimT > 0) { r.aimT = 0; r.abCd = 1.5; } continue; }                                                  // the player froze everyone
       if (r.aimT > 0) { r.aimT -= dt; if (r.aimT <= 0) rivalFire(r, h); continue; }                  // standing still while aiming: dodge the line!
       if (r.abCd > 0) r.abCd -= dt; else if (r.recoil <= 0) rivalAbilities(r, h);
@@ -863,9 +919,12 @@ function updateRivals(dt) {
     const dtr = rad(r.brute ? C.rival.bruteTurn : C.rival.turnRate) * dt, sp2 = r.brute ? C.rival.bruteSpacing : C.rival.spacing, rspd = (r.brute ? C.rival.bruteSpeed : C.rival.speed) * (C.run.potato && pot.holder === r ? 1.22 : 1) * (C.run.coil && coilTangled(h) ? 0.45 : 1);   // Coil: your body tangles rivals (slows them)
     let want;
     if (r.recoil > 0) { r.recoil -= dt; want = Math.atan2(h.y - head.y, h.x - head.x); }       // back off after a bite
+    else if (C.run.cycle) want = cycleWant(r, h);                                                   // Light Cycle: cut you off, never crash
     else if (h.x < C.rival.edgeMargin || h.x > AW - C.rival.edgeMargin || h.y < C.rival.edgeMargin || h.y > AH - C.rival.edgeMargin)
       want = Math.atan2(AH / 2 - h.y, AW / 2 - h.x);                                               // stay off the walls
-    else if (C.run.potato) want = potatoWant(r, h);                                                 // Hot Potato: chase with the bomb, flee without it
+    else if (C.run.potato) want = potatoWant(r, h);
+    else if (C.run.herd) want = herdWant(r, h);                                                     // Herder: wolves chase sheep, fear your head
+    else if (C.run.jugg) want = juggWant(r, h);                                                     // Juggernaut: hunters circle at laser range                                                 // Hot Potato: chase with the bomb, flee without it
     else {
       want = Math.atan2(head.y - h.y, head.x - h.x);                                               // hunt the player's head...
       let pu = null;
@@ -879,7 +938,7 @@ function updateRivals(dt) {
     }
     let sx = 0, sy = 0;                                                                            // keep away from the OTHER rivals (heads and bodies), so they never stack into one
     for (const q of rivals) {
-      if (q === r || !q.active || (C.run.potato && pot.holder === r)) continue;                     // the bomb carrier WANTS to touch the others
+      if (q === r || !q.active || (C.run.potato && pot.holder === r) || C.run.cycle) continue;                     // the bomb carrier WANTS to touch the others
       for (const k of q.idx) {
         const o = enemies[k], dx = h.x - o.x, dy = h.y - o.y, d = Math.hypot(dx, dy) || 1, lim = h.r + o.r + C.rival.sepGap;
         if (d < lim) { const w = (lim - d) / lim; sx += dx / d * w; sy += dy / d * w; }
@@ -1027,7 +1086,7 @@ function doLaser() {
   const hw = C.laser.width / 2, hitOwner = [];
   for (let k = 0; k < n; k++) {                            // piercing: everything along the line
     const e = enemies[qBuf[k]];
-    if (!e.active) continue;
+    if (!e.active || e.sheep) continue;                  // (the laser never hurts sheep)
     const tt = clamp((e.x - x1) * ux + (e.y - y1) * uy, 0, L);
     const px = x1 + ux * tt - e.x, py = y1 + uy * tt - e.y, rr = hw + e.r;
     if (px * px + py * py < rr * rr) {
@@ -1108,7 +1167,9 @@ function headCollisions() {
     if (!e.active) continue;
     const rr = e.r + hr, dx = e.x - head.x, dy = e.y - head.y;
     if (dx * dx + dy * dy >= rr * rr) continue;
+    if (e.sheep) continue;                               // sheep are harmless
     if (e.owner >= 0) {                                  // touching a rival snake: lose segments, it recoils
+      if (C.run.cycle) continue;                         // Light Cycle: only trails kill (see updateCycle)
       if (C.run.coil && e.seg !== 0) continue;           // Coil: rival bodies are safe to slip through (only heads kill)
       if (C.run.potato) { if (pot.holder === 'you' && pot.passCd <= 0 && !(pot.backT > 0 && pot.from === rivals[e.owner])) potPass(rivals[e.owner]); continue; }   // Hot Potato: touching only passes the bomb
       if (C.rival.lethal && head.invuln > 0 && C.run.abilities) continue;   // just used a shield
@@ -1238,6 +1299,8 @@ function endRun(result) {
   if (S === 'win' || S === 'lose') return;
   S = result; menuSel = 0; endT = 0;
   finalScore = kills * 10 + level * 25 + maxLen * 5 + (result === 'win' ? 1000 : 0) + (C.run.boss ? 0 : (runT | 0) * 3) + (C.run.laserFree && result === 'win' ? Math.max(0, 200 - (runT | 0)) * 10 : 0) + (C.run.rivalKills && result === 'win' ? Math.max(0, 240 - (runT | 0)) * 5 : 0) + (C.run.abilities ? points * 2 : 0);   // endless: survival time counts
+  if (C.run.herd) finalScore = penned * 100 + maxLen * 2 + (result === 'win' ? 500 : 0);
+  if (C.run.jugg) finalScore = kills * 40 + jug.wave * 150 + segs.length * 5 + (result === 'win' ? 1000 : 0);
   if (C.run.race) finalScore = result === 'win' ? Math.max(100, Math.round(5000 - runT * 40)) : race.gi * 20;
   newBest = false;
   if (C.run.race && result === 'win' && !autopilot && (!save.ghost || runT < save.ghost.t)) { save.ghost = { t: runT, p: race.rec.slice(), g: race.gateT.slice() }; race.newGhost = true; }
@@ -1339,12 +1402,12 @@ function edgeArrow(wx, wy, col) {                         // arrow on the screen
   const t = Math.min((cx - 10) / (Math.abs(ux) || 1e-6), (cy - 10) / (Math.abs(uy) || 1e-6));
   arrowAt(cx + ux * t, cy + uy * t, ux, uy, col);
 }
-function resetExtraModes() { zoneReset(); potReset(); coilReset(); race.gates = []; if (C.run.race) raceReset(); }
+function resetExtraModes() { zoneReset(); potReset(); coilReset(); race.gates = []; if (C.run.race) raceReset(); resetMoreModes(); }
 function updateExtraModes(dt) {
-  if (C.run.shrink) {
-    updateZone(dt);
-    if (C.run.surviveTime && runT >= C.run.surviveTime && !pendingWin) { pendingWin = true; hitstop = 0.5; shake = 5; spawnRing(head.x, head.y, 4, 70, 0.5, '#FFFFFF'); }
-  }
+  if (C.run.shrink) updateZone(dt);
+  if (C.run.surviveTime && runT >= C.run.surviveTime && !pendingWin) { pendingWin = true; hitstop = 0.5; shake = 5; spawnRing(head.x, head.y, 4, 70, 0.5, '#FFFFFF'); }   // timed modes: made it to the end
+  updateMoreModes(dt);
+  if (S !== 'play') return;
   if (C.run.potato) updatePotato(dt);
   if (C.run.coil) { if (coil.cd > 0) coil.cd -= dt; if (coil.ft > 0) coil.ft -= dt; }
   if (C.run.race) updateRace(dt);
@@ -1647,6 +1710,222 @@ function drawRaceHUD() {
     for (let k = 0; k < tipLines.length; k++) text(tipLines[k], 22, 133 + k * 8, COL.ui, 1);
   }
 }
+/* ===================== MORE MODES: STARVING, GRAVITY WELL, LIGHT CYCLE, HERDER, JUGGERNAUT (+ DAILY uses the flags) ===================== */
+function resetMoreModes() { starveT = 0; gravityReset(); cycleReset(); herdReset(); juggReset(); }
+function updateMoreModes(dt) {
+  if (C.run.starve) updateStarve(dt);
+  if (C.run.gravity) updateGravity(dt);
+  if (S !== 'play') return;
+  if (C.run.cycle) updateCycle(dt);
+  if (C.run.herd) updateHerd(dt);
+  if (C.run.jugg) updateJugg(dt);
+}
+function drawMoreHUD() {
+  if (C.run.starve) {                                     // hunger bar: empties until the next segment drops off
+    const f = clamp(1 - starveT / starveEvery(), 0, 1), y = 31 + (C.run.boss && !bossSpawned ? 7 : 0) + (C.run.shrink ? 14 : 0);
+    text('HUNGER', 4, y, '#FF8A6A', 1);
+    g.fillStyle = COL.dark; g.fillRect(29, y, 34, 5); g.fillStyle = '#3a2a2e'; g.fillRect(30, y + 1, 32, 3); g.fillStyle = f < 0.3 ? '#FF5A5A' : '#FF8A6A'; g.fillRect(30, y + 1, R(32 * f), 3);
+  }
+  if (C.run.herd) {
+    text('PENNED ' + penned, 4, 31, '#E8ECF5', 1);
+    text('TIME LEFT ' + fmt(Math.max(0, C.run.surviveTime - runT)), 4, 38, COL.dim, 1);
+    edgeArrow(PEN.x, PEN.y, '#C9A26A');                    // which way is the pen
+  }
+  if (C.run.jugg) {
+    const alive = rivals.filter(r => r.active).length;
+    text('WAVE ' + Math.max(1, jug.wave) + '/' + JUG_WAVES.length, 4, 31, COL.orange, 1);
+    if (alive) text('HUNTERS ' + alive, 4, 38, COL.rivalHead, 1);
+    else if (jug.wave < JUG_WAVES.length && jug.left <= 0) textC('NEXT WAVE IN ' + Math.ceil(Math.max(0, jug.t)), VW / 2, 22, COL.ui, 1);
+    if (rivals.some(r => r.active && r.aimT > 0) && ((runT * 8) | 0) % 2 === 0) textC('DODGE THE LASER!', VW / 2, 44, '#FF5A5A', 1);
+  }
+}
+
+// ---- STARVING: a segment drops off every few seconds; at zero you die
+let starveT = 0;
+const starveEvery = () => Math.max(0.12, C.run.starve * Math.min(1, 12 / Math.max(1, segs.length)));   // past 12 segments, a bigger snake gets hungry faster
+function updateStarve(dt) {
+  if ((starveT += dt) < starveEvery()) return;
+  starveT = 0;
+  if (segs.length <= 1) { killHead('YOU STARVED'); return; }
+  const s = segs.pop(); burst(s.x, s.y, 5, '#8a6a4a', 25, 0.35); spawnRing(s.x, s.y, 1, 8, 0.2, '#FF8A6A');
+}
+
+// ---- GRAVITY WELL: drifting black holes pull everything; their core kills
+const wells = [];
+let gravT = 0;
+const wellPull = d => 90000 / (d * d + 900);             // px/s of pull at distance d (20 at 60 px, 50 at 30 px)
+function gravityReset() { wells.length = 0; gravT = 90; if (C.run.gravity) addWell(); }
+function addWell() {
+  let x = AW / 2, y = AH / 2;
+  for (let t = 0; t < 40; t++) { x = Z.x0 + 100 + rnd() * Math.max(1, Z.x1 - Z.x0 - 200); y = Z.y0 + 80 + rnd() * Math.max(1, Z.y1 - Z.y0 - 160); if (Math.hypot(x - head.x, y - head.y) > 170) break; }
+  const a = rnd() * TAU; wells.push({ x, y, vx: Math.cos(a) * 12, vy: Math.sin(a) * 12, spin: 0 });
+  spawnRing(x, y, 4, 60, 0.6, '#B48CFF');
+}
+function updateGravity(dt) {
+  if (gravT > 0 && (gravT -= dt) <= 0) { addWell(); toast('A SECOND BLACK HOLE!'); sfx('boss'); }
+  for (const w of wells) {
+    w.spin += dt; w.x += w.vx * dt; w.y += w.vy * dt;
+    const x0 = Z.x0 + 90, x1 = Z.x1 - 90, y0 = Z.y0 + 70, y1 = Z.y1 - 70;
+    if (x1 > x0) { if (w.x < x0) { w.x = x0; w.vx = Math.abs(w.vx); } if (w.x > x1) { w.x = x1; w.vx = -Math.abs(w.vx); } } else w.x = (Z.x0 + Z.x1) / 2;
+    if (y1 > y0) { if (w.y < y0) { w.y = y0; w.vy = Math.abs(w.vy); } if (w.y > y1) { w.y = y1; w.vy = -Math.abs(w.vy); } } else w.y = (Z.y0 + Z.y1) / 2;
+    if (Math.hypot(head.x - w.x, head.y - w.y) < 10) { killHead('THE BLACK HOLE SWALLOWED YOU'); return; }
+  }
+  for (let i = 0; i < MAXE; i++) {                        // swarmers and rival heads get pulled in (bosses are too heavy)
+    const e = enemies[i];
+    if (!e.active || e.boss || (e.owner >= 0 && e.seg > 0)) continue;
+    for (const w of wells) {
+      const dx = w.x - e.x, dy = w.y - e.y, d = Math.hypot(dx, dy) || 1;
+      if (d < 11) { burst(e.x, e.y, 6, '#B48CFF', 40, 0.4); if (e.owner >= 0) killRival(rivals[e.owner]); else killEnemy(e, false); break; }
+      const p = wellPull(d) * dt; e.x += dx / d * p; e.y += dy / d * p;
+    }
+  }
+}
+function gravityOnHead(dt) {                              // called from updateHead: pull + a speed boost when close (slingshot)
+  for (const w of wells) { const dx = w.x - head.x, dy = w.y - head.y, d = Math.hypot(dx, dy) || 1, p = wellPull(d) * dt; head.x += dx / d * p; head.y += dy / d * p; }
+}
+function gravitySpeed() { let m = 1; for (const w of wells) m = Math.max(m, 1 + 0.5 * clamp((110 - Math.hypot(w.x - head.x, w.y - head.y)) / 110, 0, 1)); return m; }
+function drawWells() {                                    // (world space)
+  for (const w of wells) {
+    for (const [r, n] of [[34, 14], [60, 22], [90, 30]]) for (let k = 0; k < n; k++) { const a = k / n * TAU + w.spin * (90 / r) * 0.4; px(w.x + Math.cos(a) * r, w.y + Math.sin(a) * r, 1, 1, 'rgba(180,140,255,' + (0.8 - r / 180) + ')'); }
+    for (let k = 0; k < 14; k++) { const a = k / 14 * TAU + w.spin * 3, r = 12 + (k % 3) * 2; px(w.x + Math.cos(a) * r, w.y + Math.sin(a) * r, 2, 2, k % 2 ? '#FF8A3D' : '#B48CFF'); }
+    g.beginPath(); g.arc(R(w.x), R(w.y), 9, 0, TAU); g.fillStyle = '#000000'; g.fill(); g.lineWidth = 1; g.strokeStyle = '#B48CFF'; g.stroke();
+  }
+}
+
+// ---- LIGHT CYCLE: every head leaves a trail that kills for 4 s
+const trails = [], lastTP = [];
+const TRAIL_LIFE = 4;
+function cycleReset() { trails.length = 0; lastTP.length = 0; }
+function trailPush(o, x, y) {
+  const l = lastTP[o + 1];
+  if (l && (x - l.x) ** 2 + (y - l.y) ** 2 < 16) return;
+  lastTP[o + 1] = { x, y }; trails.push({ x, y, t: runT, o });
+}
+function trailHit(x, y, r, o, recent, others) {           // a trail point within r of (x, y)? (owner o ignores its own newest points, and others' newest if 'others' > 0)
+  for (const p of trails) { if (runT - p.t < (p.o === o ? recent : others || 0)) continue; const dx = p.x - x, dy = p.y - y; if (dx * dx + dy * dy < r * r) return p; }
+  return null;
+}
+function updateCycle(dt) {
+  while (trails.length && runT - trails[0].t > TRAIL_LIFE) trails.shift();
+  trailPush(-1, head.x, head.y);
+  for (let i = 0; i < rivals.length; i++) { const r = rivals[i]; if (!r.active) { lastTP[i + 1] = null; continue; } const h = enemies[r.idx[0]]; trailPush(i, h.x, h.y); }
+  const p = trailHit(head.x, head.y, 3, -1, 0.4, 0.15);   // (a rival's head itself doesn't count: whoever drives INTO a trail crashes)
+  if (p) { killHead(p.o === -1 ? 'YOU CRASHED INTO YOUR OWN TRAIL' : 'YOU CRASHED INTO A RIVAL TRAIL'); return; }
+  for (let i = 0; i < rivals.length; i++) {
+    const r = rivals[i]; if (!r.active) continue;
+    const h = enemies[r.idx[0]], q = trailHit(h.x, h.y, 3.5, i, 0.5);
+    if (q) { burst(h.x, h.y, 10, '#FF5A5A', 60, 0.4); killRival(r); if (q.o === -1) toast('CUT OFF!'); }
+  }
+}
+function trailClear(x, y, ang, o) {                       // how far ahead is free of trails and walls (up to 48 px)
+  for (const d of [10, 20, 32, 48]) {
+    const qx = x + Math.cos(ang) * d, qy = y + Math.sin(ang) * d;
+    if (qx < 12 || qx > AW - 12 || qy < 12 || qy > AH - 12 || trailHit(qx, qy, 6, o, 0.6)) return d;
+  }
+  return 99;
+}
+function bestHeading(x, y, ang, want, o) {               // pick a clear heading close to 'want'
+  let best = want, bs = -Infinity;
+  for (const off of [0, 0.35, -0.35, 0.8, -0.8, 1.3, -1.3, 2, -2]) {
+    const a = ang + off, sc = trailClear(x, y, a, o) * 10 - Math.abs(angDiff(a, want)) * 8;
+    if (sc > bs) { bs = sc; best = a; }
+  }
+  return best;
+}
+function cycleWant(r, h) {                                // rivals try to cut in front of you, without crashing
+  const ux = Math.cos(head.ang), uy = Math.sin(head.ang), dx = h.x - head.x, dy = h.y - head.y, along = dx * ux + dy * uy, side = -dx * uy + dy * ux;
+  let want;
+  if (along > -5 && along < 60 && Math.abs(side) < 22) want = Math.atan2(uy * 0.3 + ux * (side >= 0 ? 1 : -1), ux * 0.3 - uy * (side >= 0 ? 1 : -1));   // right in front of you: swerve aside, no head-ons
+  else { const tx = head.x + ux * 45, ty = head.y + uy * 45; want = Math.atan2(ty - h.y, tx - h.x); }
+  return bestHeading(h.x, h.y, r.ang, want, rivals.indexOf(r));
+}
+function drawTrails() {                                   // (world space) glowing lines, fading in their last second
+  const last = {};
+  g.lineWidth = 2;
+  for (const p of trails) {
+    const l = last[p.o]; last[p.o] = p;
+    if (!l || (p.x - l.x) ** 2 + (p.y - l.y) ** 2 > 64) continue;
+    const a = clamp((TRAIL_LIFE - (runT - p.t)) / 1, 0, 1);
+    g.strokeStyle = p.o === -1 ? 'rgba(124,255,176,' + a + ')' : 'rgba(255,90,90,' + a + ')';
+    g.beginPath(); g.moveTo(l.x, l.y); g.lineTo(p.x, p.y); g.stroke();
+  }
+}
+
+// ---- HERDER: sheep (harmless swarm units) flee from you; push them into the pen. Wolves (rivals) eat them.
+const PEN = { x: AW / 2, y: AH / 2, r: 34 };
+let penned = 0, sheepT = 0;
+function herdReset() { penned = 0; sheepT = 0; if (C.run.herd) for (let k = 0; k < 22; k++) spawnSheep(); }
+function spawnSheep() {
+  const e = takeFree(enemies); if (!e) return;
+  let x = 0, y = 0;
+  for (let t = 0; t < 30; t++) { x = 30 + rnd() * (AW - 60); y = 30 + rnd() * (AH - 60); if (Math.hypot(x - PEN.x, y - PEN.y) > 130 && Math.hypot(x - head.x, y - head.y) > 70) break; }
+  Object.assign(e, { active: true, boss: false, owner: -1, sheep: true, x, y, hp: 1, maxHp: 1, r: 3, speed: 0, ph: rnd() * TAU, flash: 0, atk: 0, spikeT: 0, touchCd: 0, tele: 0 });
+}
+function updateSheep(e, dt) {
+  e.ph += (rnd() - 0.5) * 0.5;
+  let vx = Math.cos(e.ph) * 10, vy = Math.sin(e.ph) * 10;
+  const fl = (x, y, Rr, k) => { const dx = e.x - x, dy = e.y - y, d = Math.hypot(dx, dy) || 1; if (d < Rr) { const w = (Rr - d) / Rr * k; vx += dx / d * w; vy += dy / d * w; } };
+  fl(head.x, head.y, 55, 90);                             // scared of your head...
+  for (let i = 0; i < segs.length; i += 2) fl(segs[i].x, segs[i].y, 22, 60);   // ...and your body is a fence
+  for (const r of rivals) if (r.active) { const h = enemies[r.idx[0]]; fl(h.x, h.y, 45, 70); }
+  const pd = Math.hypot(e.x - PEN.x, e.y - PEN.y);
+  if (pd > PEN.r - 2) fl(PEN.x, PEN.y, PEN.r + 30, 18);    // shy of the pen unless you push them in
+  const m = 24;
+  if (e.x < m) vx += 40; if (e.x > AW - m) vx -= 40; if (e.y < m) vy += 40; if (e.y > AH - m) vy -= 40;
+  const sp = Math.hypot(vx, vy); if (sp > 58) { vx *= 58 / sp; vy *= 58 / sp; }
+  e.x = clamp(e.x + vx * dt, 3, AW - 3); e.y = clamp(e.y + vy * dt, 3, AH - 3);
+  if (vx || vy) e.face = Math.atan2(vy, vx);
+  if (Math.hypot(e.x - PEN.x, e.y - PEN.y) < PEN.r - 4) {   // in the pen: scored
+    e.active = false; penned++; points++; sfx('orb'); spawnRing(e.x, e.y, 2, 14, 0.3, '#FFFFFF');
+  }
+}
+function updateHerd(dt) {
+  if ((sheepT -= dt) <= 0) { sheepT = 1.2; let n = 0; for (const e of enemies) if (e.active && e.sheep) n++; if (n < 22) spawnSheep(); }
+  for (const r of rivals) {                               // wolves eat sheep and grow
+    if (!r.active) continue;
+    const h = enemies[r.idx[0]];
+    for (const e of enemies) if (e.active && e.sheep && Math.hypot(e.x - h.x, e.y - h.y) < h.r + 4) { e.active = false; r.eaten++; growRival(r); burst(e.x, e.y, 6, '#E8ECF5', 40, 0.4); sfx('hurt'); toast('A WOLF ATE A SHEEP!'); }
+  }
+}
+function herdWant(r, h) {
+  const dx = h.x - head.x, dy = h.y - head.y;
+  if (dx * dx + dy * dy < 50 * 50) return Math.atan2(dy, dx);   // run from your head
+  let b = null, bd = Infinity;
+  for (const e of enemies) if (e.active && e.sheep) { const d2 = (e.x - h.x) ** 2 + (e.y - h.y) ** 2; if (d2 < bd) { bd = d2; b = e; } }
+  return b ? Math.atan2(b.y - h.y, b.x - h.x) : Math.atan2(head.y - h.y, head.x - h.x);
+}
+function drawPen() {                                      // (world space) a fenced circle
+  g.beginPath(); g.arc(PEN.x, PEN.y, PEN.r, 0, TAU); g.fillStyle = 'rgba(120,200,90,0.12)'; g.fill();
+  for (let k = 0; k < 28; k++) { const a = k / 28 * TAU; px(PEN.x + Math.cos(a) * PEN.r - 1, PEN.y + Math.sin(a) * PEN.r - 1, 2, 2, k % 2 ? '#C9A26A' : '#8a6a4a'); }
+  textC('PEN', PEN.x, PEN.y - 2, 'rgba(232,236,245,0.5)', 1);
+}
+
+// ---- JUGGERNAUT: you are huge, slow and spiked; waves of laser hunters (rivals) try to whittle you down
+const JUG_WAVES = [3, 5, 6, 8, 10];                  // hunters per wave (at most 4 on the field at once)
+const jug = { wave: 0, t: 0, left: 0, spawnT: 0 };
+function juggReset() {
+  jug.wave = 0; jug.t = 2.5; jug.left = 0; jug.spawnT = 0;
+  if (C.run.jugg) { P.weapon = 'mace'; for (const s of segs) s.type = 'mace'; }
+}
+function updateJugg(dt) {
+  const alive = rivals.filter(r => r.active).length;
+  if (jug.left <= 0 && alive === 0) {
+    if (jug.wave >= JUG_WAVES.length) { if (!pendingWin) { pendingWin = true; hitstop = 0.5; shake = 5; spawnRing(head.x, head.y, 4, 70, 0.5, '#FFFFFF'); } return; }
+    if ((jug.t -= dt) <= 0) { jug.left = JUG_WAVES[jug.wave]; jug.wave++; jug.t = 3; jug.spawnT = 0; toast('WAVE ' + jug.wave + ': ' + jug.left + ' HUNTERS'); sfx('boss'); }
+  }
+  if (jug.left > 0 && alive < C.rival.max && (jug.spawnT -= dt) <= 0) { spawnRival(); jug.left--; jug.spawnT = 0.7; }
+  for (const r of rivals) if (r.active && r.dive > 0) { r.dive -= dt; if (r.recoil > 0) r.dive = 0; }   // a dive ends early once it has bitten you
+}
+function juggWant(r, h) {                                 // hunters circle at laser range and keep off your spiked body
+  const dx = head.x - h.x, dy = head.y - h.y, d = Math.hypot(dx, dy) || 1, a = Math.atan2(dy, dx);
+  if (r.side === undefined) r.side = rnd() < 0.5 ? 1 : -1;
+  if (r.dive > 0) return a;                               // attack run: straight at your head, maces or not
+  let want = d > 120 ? a : d < 75 ? a + Math.PI : a + Math.PI / 2 * r.side;
+  let sx = 0, sy = 0;
+  for (let i = 0; i < segs.length; i += 2) { const ex = h.x - segs[i].x, ey = h.y - segs[i].y, e2 = ex * ex + ey * ey; if (e2 < 26 * 26) { const ed = Math.sqrt(e2) || 1; sx += ex / ed * (26 - ed) / 26; sy += ey / ed * (26 - ed) / 26; } }
+  if (sx || sy) want = Math.atan2(Math.sin(want) + sy * 3, Math.cos(want) + sx * 3);
+  return want;
+}
 /* ---- menus: keyboard / pad / mouse / touch share one tiny menu system ---- */
 const IN_APP = /SerpentSwarmApp/.test(navigator.userAgent);   // running inside the Android APK wrapper
 const MX = VW / 2 - 72, MW = 144, MBAR = 74;
@@ -1707,7 +1986,7 @@ function updateMenu(items, y0) {
 }
 /* ---- MODE SELECT screen: a grid of icon tiles (3 per row); the highlighted tile shows its rules underneath ---- */
 let modeSel = 0;
-const MS = { cols: 6, x0: 6, y0: 24, w: 48, h: 54, gx: 4, gy: 6 };
+const MS = { cols: 6, x0: 6, y0: 21, w: 48, h: 37, gx: 4, gy: 3 };
 const MS_BACK = { x: 125, y: 163, w: 70, h: 13 };
 const msRect = i => ({ x: MS.x0 + (i % MS.cols) * (MS.w + MS.gx), y: MS.y0 + ((i / MS.cols) | 0) * (MS.h + MS.gy), w: MS.w, h: MS.h });
 const inRect = (p, r) => p.x >= r.x && p.x < r.x + r.w && p.y >= r.y && p.y < r.y + r.h;
@@ -1802,24 +2081,59 @@ const MODE_ICONS = {
     g.globalAlpha = 0.45; for (let i = 2; i >= 0; i--) box(x + 5 - i * 5, cy - 13, i ? 4 : 6, i ? 4 : 6, '#E8F0FF'); g.globalAlpha = 1;
     for (let i = 2; i >= 0; i--) { if (i) drawWeapon('spitter', x - i * 6, cy + 9); else gHead(x, cy + 9); }
   },
+  starve(cx, cy, on, t) {                                  // a short snake shedding its last pieces next to an orb
+    const n = on ? 5 - (((t * 1.5) | 0) % 4) : 4;
+    for (let i = n; i >= 0; i--) { if (i) drawWeapon('spitter', cx - 6 - i * 7, cy + 4); else gHead(cx - 6, cy + 4); }
+    box(cx + 12 + Math.sin(t * 4), cy + 4, 4, 4, COL.orb);
+    g.fillStyle = COL.dark; g.fillRect(cx - 22, cy - 14, 44, 6); g.fillStyle = '#FF5A5A'; g.fillRect(cx - 21, cy - 13, R(42 * (on ? 1 - (t * 0.5) % 1 : 0.4)), 4);
+  },
+  gravity(cx, cy, on, t) {                                 // a black hole swallowing a swarmer
+    for (let k = 0; k < 16; k++) { const a = k / 16 * TAU + t * (on ? 3 : 1), r = 14 + (k % 3) * 2; px(cx + Math.cos(a) * r, cy + Math.sin(a) * r, 2, 2, k % 2 ? '#FF8A3D' : '#B48CFF'); }
+    g.beginPath(); g.arc(cx, cy, 10, 0, TAU); g.fillStyle = '#000000'; g.fill(); g.lineWidth = 1; g.strokeStyle = '#B48CFF'; g.stroke();
+    const f = on ? (t * 0.6) % 1 : 0.3, a = f * 5; box(cx + Math.cos(a) * 26 * (1 - f), cy + Math.sin(a) * 18 * (1 - f), 5, 5, COL.enemy);
+  },
+  cycle(cx, cy, on, t) {                                   // a green trail cutting off a red one
+    g.lineWidth = 2;
+    g.strokeStyle = '#7CFFB0'; g.beginPath(); g.moveTo(cx - 22, cy + 10); g.lineTo(cx - 4, cy + 10); g.lineTo(cx - 4, cy - 12); g.lineTo(cx + 18, cy - 12); g.stroke();
+    g.strokeStyle = '#FF5A5A'; g.beginPath(); g.moveTo(cx + 22, cy + 4); g.lineTo(cx + 2, cy + 4); g.stroke();
+    gHead(cx + 18, cy - 12); box(cx + 1, cy + 4, 6, 6, on && ((t * 6) | 0) % 2 ? '#FFFFFF' : COL.rivalHead);
+  },
+  herd(cx, cy, on, t) {                                    // sheep trotting into a pen, the snake behind them
+    for (let k = 0; k < 20; k++) { const a = k / 20 * TAU; px(cx + 12 + Math.cos(a) * 11, cy + Math.sin(a) * 11, 2, 2, k % 2 ? '#C9A26A' : '#8a6a4a'); }
+    const f = on ? (t * 0.5) % 1 : 0.3;
+    for (const [dx, dy] of [[0, -4], [-5, 4], [3, 6]]) box(cx - 12 + f * 18 + dx, cy + dy, 6, 5, '#E8ECF5');
+    gHead(cx - 22 + f * 12, cy);
+  },
+  jugg(cx, cy, on, t) {                                    // a giant mace-covered snake, a tiny hunter aiming at it
+    for (let i = 7; i >= 0; i--) { const x = cx + 12 - i * 6, y = cy + 6 + Math.sin(t * 1.5 - i * 0.6) * 3; if (i) drawWeapon('mace', x, y); else box(x, y, 9, 9, COL.head); }
+    box(cx + 18, cy - 13, 5, 5, COL.rivalHead);
+    if (!on || ((t * 4) | 0) % 2) for (let d = 4; d < 22; d += 3) px(cx + 18 - d * 0.45, cy - 13 + d * 0.85, 1, 1, '#FF5A5A');
+  },
+  daily(cx, cy, on, t) {                                   // a calendar page with today's date
+    const d = new Date();
+    g.fillStyle = '#E8ECF5'; g.fillRect(cx - 14, cy - 14, 28, 28); g.fillStyle = '#FF5A5A'; g.fillRect(cx - 14, cy - 14, 28, 8);
+    px(cx - 9, cy - 17, 2, 5, COL.dark); px(cx + 7, cy - 17, 2, 5, COL.dark);
+    textC(String(d.getDate()), cx, cy - 2, on && ((t * 3) | 0) % 2 ? '#FF5A5A' : COL.dark, 2, false);
+  },
 };
 function drawModes() {
   g.setTransform(1, 0, 0, 1, 0, 0);
   drawFloor(AW / 2, AH / 2); dim(0.6);
   textC('SELECT MODE', VW / 2, 5, COL.head, 2);
   for (let i = 0; i < MODES.length; i++) {
-    const m = MODES[i], r = msRect(i), on = i === modeSel, cx = r.x + r.w / 2, cy = r.y + 21;
+    const m = MODES[i], r = msRect(i), on = i === modeSel, cx = r.x + r.w / 2, cy = r.y + 14;
     g.fillStyle = on ? '#FFFFFF' : COL.dark; g.fillRect(r.x - 1, r.y - 1, r.w + 2, r.h + 2);
     g.fillStyle = on ? '#2c3348' : '#171c28'; g.fillRect(r.x, r.y, r.w, r.h);
     g.save(); g.beginPath(); g.rect(r.x, r.y, r.w, r.h); g.clip();
-    (MODE_ICONS[m.id] || ((x, y) => textC('?', x, y - 5, COL.dim, 2)))(cx, cy, on, titleT);
+    g.translate(cx, cy); g.scale(0.6, 0.6);                // icons are drawn for a big tile: shrink them to fit 18 modes on one screen
+    (MODE_ICONS[m.id] || ((x, y) => textC('?', x, y - 5, COL.dim, 2)))(0, 0, on, titleT);
     g.restore();
-    textC(m.name, cx, r.y + 39, on ? COL.head : COL.ui, 1);
-    const b = save.best[m.id] || 0; textC(b ? 'BEST ' + b : 'NEW', cx, r.y + 46, b ? COL.orb : COL.dim, 1);
+    textC(m.name, cx, r.y + 29, on ? COL.head : COL.ui, 1);
     if (i === modeIdx) { g.fillStyle = COL.head; g.fillRect(r.x + r.w - 6, r.y + 3, 3, 3); }   // dot = the mode you played last
   }
-  textC(MODES[modeSel].desc, VW / 2, 144, COL.orange, 1);
-  textC(touch.enabled ? 'TAP A MODE TO PLAY' : 'ARROWS: CHOOSE   ENTER: PLAY   ESC: BACK', VW / 2, 153, COL.dim, 1);
+  textC(MODES[modeSel].desc, VW / 2, 142, COL.orange, 1);
+  const bs = save.best[MODES[modeSel].id] || 0;
+  textC((bs ? 'BEST ' + bs : 'NOT PLAYED YET') + (touch.enabled ? '   TAP A MODE TO PLAY' : '   ARROWS: CHOOSE   ENTER: PLAY   ESC: BACK'), VW / 2, 151, COL.dim, 1);
   const bk = MS_BACK, hov = inRect(mouse, bk);
   g.fillStyle = COL.dark; g.fillRect(bk.x - 1, bk.y - 1, bk.w + 2, bk.h + 2); g.fillStyle = hov ? '#2c3348' : '#1b2030'; g.fillRect(bk.x, bk.y, bk.w, bk.h);
   textC('BACK', VW / 2, bk.y + 4, hov ? COL.head : COL.ui, 1);
@@ -1974,6 +2288,9 @@ function drawWorld() {
   // orbs
   for (const o of orbs) if (o.active) box(o.x, o.y, 3, 3, COL.orb);
   if (C.run.race) drawRace();
+  if (C.run.herd) drawPen();
+  if (C.run.gravity) drawWells();
+  if (C.run.cycle) drawTrails();
   for (const u of ups) {                                 // ability pickups: a bobbing gem with a label (L=laser, F=freeze, S=shield)
     if (!u.active || (u.life < 5 && ((u.life * 6) | 0) % 2)) continue;
     const bob = Math.sin(runT * 5 + u.x) * 1.5, col = u.set.laser >= u.set.freeze && u.set.laser >= u.set.shield ? '#6FF0FF' : u.set.freeze >= u.set.shield ? '#BFE6FF' : '#FFD84A';
@@ -1990,7 +2307,7 @@ function drawWorld() {
   for (let i = 0; i < MAXE; i++) {
     const e = enemies[i];
     if (!e.active) continue;
-    const col = e.flash > 0 ? '#FFFFFF' : (e.owner >= 0 && ((C.run.abilities && rivalFreeze > 0) || (C.run.coil && e.seg === 0 && coilTangled(e)))) ? '#9FD8FF' : e.atk > 0 ? COL.orange : (e.owner >= 0 ? (rivals[e.owner].brute ? (e.seg === 0 ? COL.bruteHead : COL.brute) : (e.seg === 0 ? COL.rivalHead : COL.rival)) : e.boss ? COL.boss : COL.enemy);
+    const col = e.sheep ? '#E8ECF5' : e.flash > 0 ? '#FFFFFF' : (e.owner >= 0 && ((C.run.abilities && rivalFreeze > 0) || (C.run.coil && e.seg === 0 && coilTangled(e)))) ? '#9FD8FF' : e.atk > 0 ? COL.orange : (e.owner >= 0 ? (rivals[e.owner].brute ? (e.seg === 0 ? COL.bruteHead : COL.brute) : (e.seg === 0 ? COL.rivalHead : COL.rival)) : e.boss ? COL.boss : COL.enemy);
     if (e.boss) {
       box(e.x, e.y, 25, 25, col);
       g.fillStyle = COL.dark; g.fillRect(R(e.x) - 7, R(e.y) - 5, 4, 4); g.fillRect(R(e.x) + 4, R(e.y) - 5, 4, 4);
@@ -2000,11 +2317,12 @@ function drawWorld() {
       g.fillStyle = COL.dark;
       for (const sd of [-1, 1]) g.fillRect(R(e.x + dx * 1.5 * m - dy * 2 * m * sd), R(e.y + dy * 1.5 * m + dx * 2 * m * sd), m, m);
     } else if (e.owner >= 0 && rivals[e.owner].brute) box(e.x, e.y, 10, 10, col);
+    else if (e.sheep) { box(e.x, e.y, 6, 5, col); const fx = Math.cos(e.face || 0) >= 0 ? 2 : -3; g.fillStyle = '#3a3f4f'; g.fillRect(R(e.x) + fx, R(e.y) - 2, 2, 2); }
     else box(e.x, e.y, 5, 5, col);
   }
-  if (C.run.abilities) for (const r of rivals) {         // what each armed rival is holding, and its aiming line
+  if (C.run.abilities || C.run.jugg) for (const r of rivals) {   // what each armed rival is holding, and its aiming line
     if (!r.active) continue;
-    const h = enemies[r.idx[0]], lab = setLabel(r.ab);
+    const h = enemies[r.idx[0]], lab = C.run.jugg ? '' : setLabel(r.ab);
     if (lab) textC(lab, h.x, h.y - 12 - (r.brute ? 6 : 0), '#FF8A8A', 1);
     if (r.aimT > 0) {
       const u = { x: Math.cos(r.aimAng), y: Math.sin(r.aimAng) }, on = ((r.aimT * 12) | 0) % 2 === 0;
@@ -2134,7 +2452,7 @@ function drawHUD() {
     g.fillStyle = '#3a2a2e'; g.fillRect(x, 11, w, 4);
     g.fillStyle = '#C8505F'; g.fillRect(x, 11, R(w * clamp(b.hp / b.maxHp, 0, 1)), 4);
   }
-  if (C.run.shrink || C.run.potato) drawExtraHUD();
+  drawExtraHUD(); drawMoreHUD();
   if (C.arena.lethalBorder && S === 'play' && Math.min(head.x - Z.x0, Z.x1 - head.x, head.y - Z.y0, Z.y1 - head.y) < 28 && ((runT * 6) | 0) % 2 === 0)
     textC('DANGER: ARENA EDGE!', VW / 2, 44, COL.orange, 1);
   if (lvlBannerT > 0 && S === 'play') textC('LEVEL ' + level + '!', VW / 2, 50, COL.head, 2);
@@ -2188,7 +2506,7 @@ function drawEnd() {
   dim(0.78);
   const win = S === 'win';
   textC(win ? 'VICTORY!' : 'RUN OVER', VW / 2, 10, win ? COL.head : COL.orange, 4);
-  textC(win ? (mode().winMsg ? mode().winMsg : C.run.rivalKills ? 'ALL ' + C.run.rivalKills + ' RIVALS HUNTED DOWN' : C.run.bosses > 1 ? 'BOTH BOSSES ARE DEAD' : 'THE MINI-BOSS IS DEAD') : deathMsg, VW / 2, 36, COL.ui, 1);
+  textC(win ? (mode().winMsg ? (typeof mode().winMsg === 'function' ? mode().winMsg() : mode().winMsg) : C.run.surviveTime && !C.run.boss ? 'YOU SURVIVED' : C.run.rivalKills ? 'ALL ' + C.run.rivalKills + ' RIVALS HUNTED DOWN' : C.run.bosses > 1 ? 'BOTH BOSSES ARE DEAD' : 'THE MINI-BOSS IS DEAD') : deathMsg, VW / 2, 36, COL.ui, 1);
   textC('MODE: ' + mode().name, VW / 2, 43, COL.dim, 1);
   const rows = C.run.race ? [['TIME', fmtT(runT)], ['GATES', race.gi + '/' + RACE_N], ['BEST TIME', save.ghost ? fmtT(save.ghost.t) : '-'], ['LONGEST SNAKE', maxLen]]
     : [['TIME', fmt(runT)], ['KILLS', kills], ['LEVEL', level], ['LONGEST SNAKE', maxLen]];
@@ -2543,13 +2861,15 @@ function autopilotThink() {
       if (e.tele > 0) push(e.tx, e.ty, C.boss.slamRadius + 45, 8);               // keep clear of the landing ring
     } else if (e.owner >= 0) {
       if (C.run.potato) { if (pot.holder === rivals[e.owner]) push(ex, ey, e.seg === 0 ? 120 : 26, e.seg === 0 ? 5 : 1.5); }   // only the bomb carrier is a threat
-      else if (C.run.coil) { if (e.seg === 0) push(ex, ey, 18, 5); }                                                         // Coil: only heads matter
+      else if (C.run.coil) { if (e.seg === 0) push(ex, ey, 18, 5); }
+      else if (C.run.cycle) { if (e.seg === 0) push(ex, ey, 30, 3); }                                                       // trails are handled below
+      else if (C.run.jugg) { if (e.seg === 0) push(ex, ey, 20, 3); }                                                        // let them run into the maces                                                         // Coil: only heads matter
       else if (C.rival.laserOnly && e.seg === 0) {                                          // hunt mode: close in to laser range, then keep away from the head
         const dx = hx - ex, dy = hy - ey, d = Math.hypot(dx, dy) || 1;
         if (d > 105) { fx -= dx / d * 1.6; fy -= dy / d * 1.6; } else push(ex, ey, 75, 3.5);
       } else push(ex, ey, e.seg === 0 ? 70 : (C.rival.lethal ? 46 : 38), e.seg === 0 ? 3 : (C.rival.lethal ? 3.4 : 1.5));
     }
-    else push(ex, ey, 34, 0.9);
+    else if (!e.sheep) push(ex, ey, 34, 0.9);
   }
   for (const b of blocks) {                                // boss walls are lethal: repel the head AND a look-ahead point
     const bx = b.x + b.s / 2, by = b.y + b.s / 2;
@@ -2557,12 +2877,17 @@ function autopilotThink() {
     const lx = hx + dirx * 22, ly = hy + diry * 22, ddx = lx - bx, ddy = ly - by, dd = Math.hypot(ddx, ddy) || 1;
     if (dd < 30) { fx += ddx / dd * 9; fy += ddy / dd * 9; }
   }
+  for (const w of wells) {                                 // black holes: keep well clear of the core, look ahead too
+    push(w.x, w.y, 75, 7);
+    const lx = hx + dirx * 30, ly = hy + diry * 30, ddx = lx - w.x, ddy = ly - w.y, dd = Math.hypot(ddx, ddy) || 1;
+    if (dd < 45) { fx += ddx / dd * 8; fy += ddy / dd * 8; }
+  }
   // own body: don't turn into it (except in Coil, where touching it is the whole point)
   for (let i = C.snake.selfSkip; !C.run.coil && i < segs.length; i += 1) {
     const s = segs[i], dx = s.x - hx, dy = s.y - hy;
     if (dx * dx + dy * dy < 24 * 24 && dx * dirx + dy * diry > -4) push(s.x, s.y, 24, 2.5);
   }
-  if (C.run.abilities) {
+  if (C.run.abilities || C.run.jugg) {
     for (const r of rivals) {                              // keep out of any rival's red aiming line
       if (!r.active || r.aimT <= 0 || r.aimT > C.rival.aimTime - C.bot.reaction) continue;   // not noticed yet
       const h = enemies[r.idx[0]], ux = Math.cos(r.aimAng), uy = Math.sin(r.aimAng), dx = hx - h.x, dy = hy - h.y, along = dx * ux + dy * uy, side = -dx * uy + dy * ux;
@@ -2575,7 +2900,23 @@ function autopilotThink() {
   // orbs: nearest within reach
   let bo = null, bd = 120 * 120;
   for (const o of orbs) { if (!o.active) continue; const dx = o.x - hx, dy = o.y - hy, d = dx * dx + dy * dy; if (d < bd) { bd = d; bo = o; } }
-  if (bo) { const dx = bo.x - hx, dy = bo.y - hy, d = Math.hypot(dx, dy) || 1; fx += dx / d * 1.3; fy += dy / d * 1.3; }
+  if (bo) { const dx = bo.x - hx, dy = bo.y - hy, d = Math.hypot(dx, dy) || 1, k = C.run.starve ? 3 : 1.3; fx += dx / d * k; fy += dy / d * k; }   // starving: food first
+  if (C.run.herd) {                                         // get behind a sheep (on the far side from the pen), then drive it in
+    let sh = null, bs = Infinity;
+    for (const e of enemies) if (e.active && e.sheep) { const sc = Math.hypot(e.x - hx, e.y - hy) + Math.hypot(e.x - PEN.x, e.y - PEN.y) * 0.6; if (sc < bs) { bs = sc; sh = e; } }
+    if (sh) {
+      const ux = sh.x - PEN.x, uy = sh.y - PEN.y, ud = Math.hypot(ux, uy) || 1, bx = sh.x + ux / ud * 32, by = sh.y + uy / ud * 32;
+      const behind = ((hx - sh.x) * ux + (hy - sh.y) * uy) / ud > 12 && Math.hypot(hx - sh.x, hy - sh.y) < 60;
+      const tx = behind ? PEN.x : bx, ty = behind ? PEN.y : by, dx = tx - hx, dy = ty - hy, d = Math.hypot(dx, dy) || 1;
+      fx += dx / d * 4; fy += dy / d * 4;
+      if (!behind) push(sh.x, sh.y, 40, 3);                // swing round it, don't scare it the wrong way
+    }
+  }
+  if (C.run.jugg) {                                         // sweep the body toward the nearest hunter
+    let T = null, bd = Infinity;
+    for (const r of rivals) if (r.active) { const k = r.idx[0], d2 = (vw.x[k] - hx) ** 2 + (vw.y[k] - hy) ** 2; if (d2 < bd) { bd = d2; T = k; } }
+    if (T !== null) { const dx = vw.x[T] - hx, dy = vw.y[T] - hy, d = Math.hypot(dx, dy) || 1; fx += dx / d * 1.5; fy += dy / d * 1.5; }
+  }
   if (C.run.potato && pot.holder === 'you') {               // holding the bomb: go and touch the nearest rival
     let bx = 0, by = 0, bd = Infinity;
     for (const r of rivals) if (r.active && !(pot.backT > 0 && pot.from === r)) { const k = r.idx[0], dx = vw.x[k] - hx, dy = vw.y[k] - hy, d2 = dx * dx + dy * dy; if (d2 < bd) { bd = d2; bx = vw.x[k]; by = vw.y[k]; } }   // (where its head WAS = where its body is now)
@@ -2595,6 +2936,13 @@ function autopilotThink() {
   if (!C.run.race) { fx += (zcx - hx) / AW * 0.6; fy += (zcy - hy) / AH * 0.6; }
   const m = Math.hypot(fx, fy) || 1;
   ap.x = fx / m; ap.y = fy / m;
+  if (C.run.cycle) {                                        // Light Cycle: pick a clear heading, aiming to cut in front of the nearest rival
+    let T = null, bd = Infinity;
+    for (const r of rivals) if (r.active) { const h = enemies[r.idx[0]], d2 = (h.x - hx) ** 2 + (h.y - hy) ** 2; if (d2 < bd) { bd = d2; T = r; } }
+    let want = Math.atan2(ap.y, ap.x);
+    if (T && Math.min(hx, AW - hx, hy, AH - hy) > 70) { const h = enemies[T.idx[0]]; want = Math.atan2(h.y + Math.sin(T.ang) * 50 - hy, h.x + Math.cos(T.ang) * 50 - hx); }   // near a wall: follow the wall-avoiding field instead
+    const a = bestHeading(hx, hy, head.ang, want, -1); ap.x = Math.cos(a); ap.y = Math.sin(a);
+  }
   const cmd = { laser: false, shed: false, freeze: false };
 
   // abilities (checked a few times per second)
