@@ -44,6 +44,12 @@ Open SELECT MODE on the title screen to see every mode with its rules and your b
 | Light Cycle | No weapons. Every head leaves a glowing trail that kills for 4 s, your own included. Whoever drives into a trail crashes. Cut off 5 rivals to win. |
 | Herder | Sheep run from your head and body: herd them into the pen in the middle. Wolves eat sheep; they fear your head and the laser (1 segment) kills them. Score = sheep penned in 3:00. |
 | Juggernaut | You start huge (60 segments), slow and covered in maces that crush anything touching you. 5 waves of fast laser hunters: a beam on your head costs 5 segments, across your body 2. |
+| Crown | One crown. Wearing it scores 1 point a second, but you are slower and everyone chases you. Touch any part of the wearer to steal it (rivals steal from each other too). First to 60 wins. |
+| Infection | A rival turns purple and infects by touch; infected snakes are faster. Stay healthy for 2:00 to win. If you get infected, the others are cured and you have 45 s to infect them all. |
+| Tail Thief | Touch the gold tail end of a snake to bite off 3 segments and add them to yours; rivals do the same. Longer snakes are slower. Longest at 3:00 wins. |
+| Gem Nest | Carry gems (they slow you) to your nest to bank them. Touching a carrier steals 2 gems. Most gems banked at 3:00 wins. |
+| Bounty | Each rival's bounty grows as it eats; laser it to cash in. Drive onto the LASER / SHIELD pads to buy gear. Cashing in raises your own bounty: at 30 they all hunt you. Last 3:00. |
+| Bomb Party | Up to 3 bombs with hidden fuses (blue / yellow / red). Passing one onto a snake that already has a bomb cuts 3 s off it. Last snake standing. |
 | Daily | 2-3 twists picked from the date (dark, shrinking, starving, black hole, fast, giant, rival pack, early boss, free laser), the same for everyone that day. The daily best resets each day. |
 
 Modes are CONFIG overrides: add an entry to the `MODES` array near the top of the script.
