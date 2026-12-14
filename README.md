@@ -44,7 +44,7 @@ Open SELECT MODE on the title screen to see every mode with its rules and your b
 | Light Cycle | No weapons. Every head leaves a glowing trail that kills for 4 s, your own included. Whoever drives into a trail crashes. Cut off 5 rivals to win. |
 | Herder | Sheep run from your head and body: herd them into the pen in the middle. Wolves eat sheep; they fear your head and the laser (1 segment) kills them. Score = sheep penned in 3:00. |
 | Juggernaut | You start huge (60 segments), slow and covered in maces that crush anything touching you. 5 waves of fast laser hunters: a beam on your head costs 5 segments, across your body 2. |
-| Crown | One crown. Wearing it scores 1 point a second, but you are slower and everyone chases you. Touch any part of the wearer to steal it (rivals steal from each other too). First to 60 wins. |
+| Crown | One crown. Wearing it scores 1 point a second, but you are slower and everyone chases you. Touch any part of the wearer to steal it (rivals steal from each other too). First to 60 wins. At random moments the crown flashes red and turns into a 7 s bomb: nobody scores, the holder must touch someone to pass it, and if it blows up the holder loses half their points. |
 | Infection | A rival turns purple and infects by touch; infected snakes are faster. Stay healthy for 2:00 to win. If you get infected, the others are cured and you have 45 s to infect them all. |
 | Tail Thief | Touch the gold tail end of a snake to bite off 3 segments and add them to yours; rivals do the same. Longer snakes are slower. Longest at 3:00 wins. |
 | Gem Nest | Carry gems (they slow you) to your nest to bank them. Touching a carrier steals 2 gems. Most gems banked at 3:00 wins. |
