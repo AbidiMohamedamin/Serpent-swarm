@@ -81,7 +81,7 @@ const CONFIG = {
     aimTime: 0.8, laserLen: 210, laserWidth: 10, abCooldown: 2.5, freezeRange: 55, stunTime: 1.4, pickR: 9,   // armed rivals (ability modes): telegraph time, beam length/width, cooldown, freeze range, how long you are frozen, pickup radius
     lethal: false,                                  // true: your head touching ANY rival segment is instant defeat (Rival Hunt)
     eats: false, laserOnly: false,                   // Rival Hunt rules: rivals eat orbs and grow; only the laser hurts them
-    eatR: 7, eatChase: 60, eatCap: 40, eatPerSeg: 3, maxLen: 20, growHp: 6,   // eating: radius, orb-chase range, orbs remembered, orbs per new segment, max length, hp per new segment
+    eatR: 7, eatChase: 60, huntR: 70, eatCap: 40, eatPerSeg: 3, maxLen: 20, growHp: 6,   // eating: radius, orb-chase range, orbs remembered, orbs per new segment, max length, hp per new segment
     len: 8, hp: 24, speed: 52, turnRate: 95,    // slower and clumsier than you, so they can be out-turned
     spacing: 6, headDamage: 2, bodyDamage: 1,   // segments you lose when you touch their head / body
     recoil: 1.0, edgeMargin: 36                 // after biting they back off for this long; they steer away from the edge
@@ -93,7 +93,7 @@ const CONFIG = {
 };
 
 const C = CONFIG;
-C.run = { weapons: true, shed: true, boss: true, rampTime: 0, bosses: 1, swarm: true, laserFree: false, abilities: false, startLaser: 0, supplyEvery: 0, mercyAfter: 0, dropLife: 25, pickChase: 140, bruteRivals: 0, rivalKills: 0, rivalCap: 0, orbEvery: 0, orbCap: 40 };   // boss: has a boss; rampTime: ramp seconds (0 = boss.time); bosses: how many; swarm: small enemies spawn; laserFree: laser costs no segments
+C.run = { weapons: true, shed: true, boss: true, rampTime: 0, bosses: 1, swarm: true, laserFree: false, abilities: false, startLaser: 0, supplyEvery: 0, mercyAfter: 0, dropLife: 25, pickChase: 140, bruteRivals: 0, rivalKills: 0, rivalCap: 0, orbEvery: 0, orbCap: 40, dark: false, shrink: false, surviveTime: 0, potato: false, rivalTotal: 0, coil: false, race: false, noLaser: false };   // boss: has a boss; rampTime: ramp seconds (0 = boss.time); bosses: how many; swarm: small enemies spawn; laserFree: laser costs no segments
 /* ===================== GAME MODES =====================
    A mode is just a set of CONFIG overrides applied on top of the pristine defaults (BASE) when you pick it.
    Add a mode = add one entry here: { id, name, desc, set: { section: { key: value } } }. */
@@ -108,6 +108,20 @@ const MODES = [
   { id: 'hunt',    name: 'RIVAL HUNT', desc: 'HUNT 5 DEADLY RIVALS (BRUTE = 2). LASER ONLY', set: { run: { weapons: false, shed: false, bruteRivals: 1, boss: false, swarm: false, rampTime: 150, rivalKills: 5, rivalCap: 3, orbEvery: 0.7, orbCap: 45 }, rival: { first: 3, every: 6, hp: 16, speed: 55, eats: true, laserOnly: true, lethal: true, eatPerSeg: 2, turnRate: 105 }, laser: { cost: 1, width: 14, cooldown: 0.8 }, snake: { startSegs: 8 } } },
   { id: 'loot',    name: 'RIVAL LOOT', desc: 'KILL RIVALS FOR ABILITIES. THEY STEAL THEM TOO', set: { run: { weapons: false, shed: false, abilities: true, startLaser: 6, supplyEvery: 8, mercyAfter: 4, boss: false, swarm: false, rampTime: 150, rivalKills: 5, rivalCap: 3, orbEvery: 0.6, orbCap: 50 }, rival: { first: 3, every: 6, hp: 12, speed: 52, eats: true, laserOnly: true, lethal: true, eatPerSeg: 3 }, laser: { cost: 0, width: 14, cooldown: 0.8 }, snake: { startSegs: 6 } } },
   { id: 'hard',    name: 'HARD',      desc: 'TOUGHER SWARM, EARLY RIVALS, ANGRY BOSS', set: { enemy: { spawnBase: 2.8, hpPerMinute: 0.45 }, rival: { first: 12, every: 11 }, boss: { hp: 170, teleportEvery: 2.6 }, orb: { dropChance: 0.85 } } },
+  { id: 'blackout', name: 'BLACKOUT', desc: 'CLASSIC IN THE DARK. YOU ONLY SEE AROUND YOUR HEAD', set: { run: { dark: true } },
+    tips: [['THE LIGHTS ARE OUT. YOU ONLY SEE AROUND YOUR HEAD.', 'RED EYES = ENEMIES. LASERS AND BLASTS LIGHT THE DARK.'], ['ORANGE RINGS SHOW WHERE THE BOSS WILL LAND.', 'THE ARENA EDGE GLOWS ORANGE. IT IS STILL DEADLY.']] },
+  { id: 'collapse', name: 'COLLAPSE', desc: 'THE DEADLY BORDER SHRINKS EVERY 20 S. SURVIVE 3:00', winMsg: 'YOU OUTLASTED THE COLLAPSE',
+    set: { run: { shrink: true, boss: false, surviveTime: 180, rampTime: 180 }, enemy: { packPerMin: 2.2, spawnMin: 0.9 }, rival: { first: 1e9 } },
+    tips: [['THE ARENA SHRINKS EVERY 20 SECONDS. THE WHITE BOX', 'SHOWS THE NEXT SIZE. BE INSIDE IT BEFORE IT CLOSES.'], ['THE CLOSING WALL KILLS ENEMIES IT PASSES OVER.', 'SURVIVE 3:00 TO WIN. A LONG SNAKE GETS CRAMPED.']] },
+  { id: 'potato', name: 'HOT POTATO', desc: 'PASS THE BOMB BY TOUCHING A RIVAL. LAST SNAKE WINS', winMsg: 'LAST SNAKE STANDING',
+    set: { run: { potato: true, weapons: false, shed: false, noLaser: true, boss: false, swarm: false, rivalKills: 4, rivalCap: 4, rivalTotal: 4, orbEvery: 0.9, orbCap: 30 }, rival: { first: 0.3, every: 0.4, speed: 54, turnRate: 100 }, snake: { startSegs: 8 } },
+    tips: [['ONE SNAKE CARRIES A TICKING BOMB. TOUCH ANY PART OF A', 'RIVAL TO PASS IT ON. WHOEVER HOLDS IT AT ZERO BLOWS UP.'], ['THE CARRIER IS FASTER AND CHASES THE NEAREST SNAKE.', 'TURN SHARPLY TO SHAKE IT OFF. LAST SNAKE ALIVE WINS.']] },
+  { id: 'coil', name: 'COIL', desc: 'NO WEAPONS. CIRCLE A RIVAL WITH YOUR BODY TO KILL IT', winMsg: 'ALL 5 RIVALS COILED',
+    set: { run: { coil: true, weapons: false, shed: false, noLaser: true, boss: false, swarm: false, rampTime: 150, rivalKills: 5, rivalCap: 3, orbEvery: 0.6, orbCap: 45 }, rival: { first: 3, every: 7, speed: 44, turnRate: 85, eats: true, lethal: true, eatChase: 160, huntR: 40, len: 6 }, snake: { startSegs: 28, orbsPerSeg: 2 } },
+    tips: [['CLOSE A LOOP AROUND A RIVAL: TOUCH YOUR OWN BODY WITH', 'YOUR HEAD WHILE ITS HEAD IS INSIDE. ORBS INSIDE ARE YOURS.'], ['RIVAL HEADS KILL YOU. THEIR BODIES ARE SAFE TO CROSS.', 'RIVALS NEAR YOUR BODY GET TANGLED AND SLOW DOWN.']] },
+  { id: 'race', name: 'GHOST RACE', desc: 'HIT 25 GOLD GATES IN ORDER. RACE YOUR BEST GHOST', winMsg: 'ALL 25 GATES CLEARED',
+    set: { run: { race: true, weapons: false, shed: false, noLaser: true, boss: false, swarm: false }, rival: { first: 1e9 }, snake: { startSegs: 6 } },
+    tips: [['FLY THROUGH THE GOLD GATES IN ORDER, AS FAST AS YOU CAN.', 'THE GREY BLOCKS AND THE EDGE ARE DEADLY.'], ['YOUR BEST RUN COMES BACK AS A GHOST TO RACE AGAINST.', 'GREEN SPLIT = AHEAD OF IT. RED = BEHIND.']] },
 ];
 let modeIdx = 0, bossList = [], rivalKills = 0, orbT = 0, points = 0, stock = { laser: 0, freeze: 0, shield: 0 }, rivalFreeze = 0, supplyT = 0, rivalSpawned = 0, rivalMsg = '';
 const mode = () => MODES[modeIdx];
@@ -220,7 +234,7 @@ screen.addEventListener('touchstart', e => {
     if (S === 'play') {
       if (hitBtn(TB.pause, v)) pressed.Escape = true;
       else if ((C.run.shed || C.run.abilities) && hitBtn(TB.shed, v)) pressed.Space = true;
-      else if (hitBtn(TB.laser, v)) pressed.KeyE = true;
+      else if (!C.run.noLaser && hitBtn(TB.laser, v)) pressed.KeyE = true;
       else if (touch.id === null) { touch.id = t.identifier; touch.sx = v.x; touch.sy = v.y; touch.ax = touch.ay = 0; }
     } else clicked = v;
   }
@@ -507,6 +521,8 @@ function newRun() {
   for (let i = 0; i < C.snake.startSegs; i++) segs.push({ type: C.run.weapons ? 'spitter' : 'plain', x: head.x, y: head.y, cd: rnd() * C.spitter.interval });
   updateSegments();
   cam.x = head.x; cam.y = head.y;
+  resetExtraModes();
+  if (mode().tips) { tipLines = mode().tips[0]; tipIdx = 1; tipT = 7; }
   S = 'play';
 }
 
@@ -553,11 +569,11 @@ function updateHead(dt) {
     const maxT = rad(C.snake.turnRate * (1 + P.turn)) * dt;
     head.ang += clamp(angDiff(head.ang, want), -maxT, maxT);
   }
-  const sp = C.snake.speed * (1 + P.speed) * (stunned ? C.snake.stunSpeed : 1);
+  const sp = C.snake.speed * (1 + P.speed) * (stunned ? C.snake.stunSpeed : 1) * (C.run.potato && pot.holder === 'you' ? 1.2 : 1);   // Hot Potato: the bomb carrier is faster
   head.x += Math.cos(head.ang) * sp * dt;
   head.y += Math.sin(head.ang) * sp * dt;
-  if (C.arena.lethalBorder && (head.x < C.snake.headR || head.x > AW - C.snake.headR ||
-      head.y < C.snake.headR || head.y > AH - C.snake.headR)) { killHead('YOU HIT THE ARENA EDGE'); return; }   // DEFEAT: touched the arena edge
+  if (C.arena.lethalBorder && (head.x < Z.x0 + C.snake.headR || head.x > Z.x1 - C.snake.headR ||
+      head.y < Z.y0 + C.snake.headR || head.y > Z.y1 - C.snake.headR)) { killHead(C.run.shrink ? 'THE COLLAPSING WALL GOT YOU' : 'YOU HIT THE ARENA EDGE'); return; }   // DEFEAT: touched the arena edge (or the Collapse wall)
   head.x = clamp(head.x, C.snake.headR, AW - C.snake.headR);
   head.y = clamp(head.y, C.snake.headR, AH - C.snake.headR);
   resolveBlocks();
@@ -690,6 +706,7 @@ function spawnEnemy(x, y, isBoss) {
 }
 const sp = { x: 0, y: 0 };
 function spawnPoint() {                                  // a point in the arena just outside the camera view
+  if (C.run.shrink) { zoneSpawnPoint(); return; }
   for (let t = 0; t < 16; t++) {
     const a = rnd() * TAU, d = C.enemy.spawnDist + rnd() * 30;
     const x = cam.x + Math.cos(a) * d, y = cam.y + Math.sin(a) * d;
@@ -739,7 +756,7 @@ function updateSpawning(dt) {
   if (rivalT <= 0) {
     rivalT = C.rival.every;
     let n = 0; for (const r of rivals) if (r.active) n++;
-    if (n < (C.run.rivalCap || Math.min(C.rival.max, 1 + Math.floor(runT / 40)))) spawnRival();
+    if (n < (C.run.rivalCap || Math.min(C.rival.max, 1 + Math.floor(runT / 40))) && (!C.run.rivalTotal || rivalSpawned < C.run.rivalTotal)) spawnRival();
   }
   if (C.run.boss && !bossSpawned && runT >= C.boss.time) spawnBoss();
 }
@@ -843,17 +860,18 @@ function updateRivals(dt) {
       if (r.aimT > 0) { r.aimT -= dt; if (r.aimT <= 0) rivalFire(r, h); continue; }                  // standing still while aiming: dodge the line!
       if (r.abCd > 0) r.abCd -= dt; else if (r.recoil <= 0) rivalAbilities(r, h);
     }
-    const dtr = rad(r.brute ? C.rival.bruteTurn : C.rival.turnRate) * dt, sp2 = r.brute ? C.rival.bruteSpacing : C.rival.spacing, rspd = r.brute ? C.rival.bruteSpeed : C.rival.speed;
+    const dtr = rad(r.brute ? C.rival.bruteTurn : C.rival.turnRate) * dt, sp2 = r.brute ? C.rival.bruteSpacing : C.rival.spacing, rspd = (r.brute ? C.rival.bruteSpeed : C.rival.speed) * (C.run.potato && pot.holder === r ? 1.22 : 1) * (C.run.coil && coilTangled(h) ? 0.45 : 1);   // Coil: your body tangles rivals (slows them)
     let want;
     if (r.recoil > 0) { r.recoil -= dt; want = Math.atan2(h.y - head.y, h.x - head.x); }       // back off after a bite
     else if (h.x < C.rival.edgeMargin || h.x > AW - C.rival.edgeMargin || h.y < C.rival.edgeMargin || h.y > AH - C.rival.edgeMargin)
       want = Math.atan2(AH / 2 - h.y, AW / 2 - h.x);                                               // stay off the walls
+    else if (C.run.potato) want = potatoWant(r, h);                                                 // Hot Potato: chase with the bomb, flee without it
     else {
       want = Math.atan2(head.y - h.y, head.x - h.x);                                               // hunt the player's head...
       let pu = null;
       if (C.run.abilities) { let pd = C.run.pickChase * C.run.pickChase; for (const u of ups) { if (!u.active) continue; const dx = u.x - h.x, dy = u.y - h.y, d2 = dx * dx + dy * dy; if (d2 < pd) { pd = d2; pu = u; } } }   // abilities are worth more than orbs
       if (pu) want = Math.atan2(pu.y - h.y, pu.x - h.x);
-      else if (C.rival.eats && Math.hypot(head.x - h.x, head.y - h.y) > 70) {                      // ...but grab nearby orbs on the way
+      else if (C.rival.eats && Math.hypot(head.x - h.x, head.y - h.y) > C.rival.huntR) {                      // ...but grab nearby orbs on the way
         let bo = null, bd = C.rival.eatChase * C.rival.eatChase;
         for (const o of orbs) { if (!o.active) continue; const dx = o.x - h.x, dy = o.y - h.y, d2 = dx * dx + dy * dy; if (d2 < bd) { bd = d2; bo = o; } }
         if (bo) want = Math.atan2(bo.y - h.y, bo.x - h.x);
@@ -861,7 +879,7 @@ function updateRivals(dt) {
     }
     let sx = 0, sy = 0;                                                                            // keep away from the OTHER rivals (heads and bodies), so they never stack into one
     for (const q of rivals) {
-      if (q === r || !q.active) continue;
+      if (q === r || !q.active || (C.run.potato && pot.holder === r)) continue;                     // the bomb carrier WANTS to touch the others
       for (const k of q.idx) {
         const o = enemies[k], dx = h.x - o.x, dy = h.y - o.y, d = Math.hypot(dx, dy) || 1, lim = h.r + o.r + C.rival.sepGap;
         if (d < lim) { const w = (lim - d) / lim; sx += dx / d * w; sy += dy / d * w; }
@@ -991,7 +1009,7 @@ function fireBolt(x, y, tx, ty) {
   b.vx = dx / d * C.spitter.boltSpeed; b.vy = dy / d * C.spitter.boltSpeed;
 }
 // ACTIVE LASER: sacrifice the last C.laser.cost segments to fire a wide piercing beam along the head's facing.
-const laserReady = () => laserCd <= 0 && (C.run.abilities ? stock.laser > 0 : (C.run.laserFree || segs.length > C.laser.cost));
+const laserReady = () => !C.run.noLaser && laserCd <= 0 && (C.run.abilities ? stock.laser > 0 : (C.run.laserFree || segs.length > C.laser.cost));
 function doLaser() {
   if (!laserReady()) return;                                // (always keep at least one segment unless the laser is free)
   if (C.run.abilities) stock.laser--;                       // ability modes: a laser CHARGE, no segments lost
@@ -1091,6 +1109,8 @@ function headCollisions() {
     const rr = e.r + hr, dx = e.x - head.x, dy = e.y - head.y;
     if (dx * dx + dy * dy >= rr * rr) continue;
     if (e.owner >= 0) {                                  // touching a rival snake: lose segments, it recoils
+      if (C.run.coil && e.seg !== 0) continue;           // Coil: rival bodies are safe to slip through (only heads kill)
+      if (C.run.potato) { if (pot.holder === 'you' && pot.passCd <= 0 && !(pot.backT > 0 && pot.from === rivals[e.owner])) potPass(rivals[e.owner]); continue; }   // Hot Potato: touching only passes the bomb
       if (C.rival.lethal && head.invuln > 0 && C.run.abilities) continue;   // just used a shield
       if (C.rival.lethal && absorbWithShield(rivals[e.owner])) continue;
       if (C.rival.lethal) { killHead(e.seg === 0 ? 'A RIVAL SNAKE CRUSHED YOU' : 'YOU TOUCHED A RIVAL SNAKE'); return; }   // Rival Hunt: instant defeat
@@ -1109,6 +1129,7 @@ function headCollisions() {
     if (S !== 'play') return;
   }
   // biting own body: stun, no damage. (Only 20 segments, so a plain loop is fine here.)
+  if (C.run.coil) { coilCheck(); return; }               // Coil: touching your body closes a loop instead
   if (head.stun <= 0 && head.grace <= 0) {
     const rr = hr + C.snake.segR + 0.5;
     for (let i = C.snake.selfSkip; i < segs.length; i++) {
@@ -1163,6 +1184,7 @@ const TIPS = [
   ['THE BOSS TELEPORTS NEAR YOU. AN ORANGE RING SHOWS', 'WHERE IT LANDS. BOSS OR BOSS WALL ON YOUR HEAD = DEFEAT.']
 ];
 function showTip() {
+  if (mode().tips) { tipLines = mode().tips[tipIdx++ % mode().tips.length]; tipT = 7; lvlBannerT = 1.5; return; }
   let idx, guard = 0;                                    // skip tips about things the current mode doesn't have
   do { idx = tipIdx++ % TIPS.length; } while (guard++ < 12 && ((!C.run.weapons && (idx === 1 || idx === 4 || idx === 6)) || (!C.run.shed && idx === 3) || (!C.run.boss && idx === 7)));
   tipLines = TIPS[idx];
@@ -1216,7 +1238,9 @@ function endRun(result) {
   if (S === 'win' || S === 'lose') return;
   S = result; menuSel = 0; endT = 0;
   finalScore = kills * 10 + level * 25 + maxLen * 5 + (result === 'win' ? 1000 : 0) + (C.run.boss ? 0 : (runT | 0) * 3) + (C.run.laserFree && result === 'win' ? Math.max(0, 200 - (runT | 0)) * 10 : 0) + (C.run.rivalKills && result === 'win' ? Math.max(0, 240 - (runT | 0)) * 5 : 0) + (C.run.abilities ? points * 2 : 0);   // endless: survival time counts
+  if (C.run.race) finalScore = result === 'win' ? Math.max(100, Math.round(5000 - runT * 40)) : race.gi * 20;
   newBest = false;
+  if (C.run.race && result === 'win' && !autopilot && (!save.ghost || runT < save.ghost.t)) { save.ghost = { t: runT, p: race.rec.slice(), g: race.gateT.slice() }; race.newGhost = true; }
   if (!autopilot) {                                           // the bot's runs never touch your records
     save.runs++; if (result === 'win') save.wins++; save.modeId = mode().id;
     save.bestKills = Math.max(save.bestKills, kills);
@@ -1287,12 +1311,14 @@ function simulate(dt) {
   if (autopilot) autopilotThink();
   updateHead(dt);
   if (S !== 'play') return;                              // head hit a lethal wall
-  if (C.arena.lethalBorder && Math.min(head.x, AW - head.x, head.y, AH - head.y) < 28) sfx('warn');
+  if (C.arena.lethalBorder && Math.min(head.x - Z.x0, Z.x1 - head.x, head.y - Z.y0, Z.y1 - head.y) < 28) sfx('warn');
   updateSegments();
   updateEnemies(dt);
   updateRivals(dt);
   rebuildHash();                                         // one hash serves every query below
   headCollisions();
+  if (S !== 'play') return;
+  updateExtraModes(dt);
   if (S !== 'play') return;
   updateWeapons(dt);
   updateBolts(dt);
@@ -1302,6 +1328,324 @@ function simulate(dt) {
   updateFx(dt);
   updateCamera(dt);
   if (pendingLevels > 0 && S === 'play') openCards();
+}
+/* ===================== EXTRA MODES: BLACKOUT, COLLAPSE, HOT POTATO, COIL, GHOST RACE ===================== */
+let worldOx = 0, worldOy = 0;
+const fmtT = t => fmt(t) + '.' + Math.floor((t % 1) * 10);
+function edgeArrow(wx, wy, col) {                         // arrow on the screen edge pointing at a world point (only when it is off-screen)
+  const cx = VW / 2, cy = VH / 2, sx = wx - cam.x + cx, sy = wy - cam.y + cy;
+  if (sx >= 2 && sx <= VW - 2 && sy >= 2 && sy <= VH - 2) return;
+  const vx = sx - cx, vy = sy - cy, vl = Math.hypot(vx, vy) || 1, ux = vx / vl, uy = vy / vl;
+  const t = Math.min((cx - 10) / (Math.abs(ux) || 1e-6), (cy - 10) / (Math.abs(uy) || 1e-6));
+  arrowAt(cx + ux * t, cy + uy * t, ux, uy, col);
+}
+function resetExtraModes() { zoneReset(); potReset(); coilReset(); race.gates = []; if (C.run.race) raceReset(); }
+function updateExtraModes(dt) {
+  if (C.run.shrink) {
+    updateZone(dt);
+    if (C.run.surviveTime && runT >= C.run.surviveTime && !pendingWin) { pendingWin = true; hitstop = 0.5; shake = 5; spawnRing(head.x, head.y, 4, 70, 0.5, '#FFFFFF'); }
+  }
+  if (C.run.potato) updatePotato(dt);
+  if (C.run.coil) { if (coil.cd > 0) coil.cd -= dt; if (coil.ft > 0) coil.ft -= dt; }
+  if (C.run.race) updateRace(dt);
+}
+function drawExtraHUD() {
+  const blink = ((runT * 6) | 0) % 2 === 0;
+  if (C.run.shrink) {
+    text('SURVIVE ' + fmt(Math.max(0, C.run.surviveTime - runT)), 4, 31, COL.dim, 1);
+    if (Z.phase === 'wait' && Z.step < ZONE.steps) text('SHRINKS IN ' + Math.ceil(Z.t + ZONE.warn), 4, 38, COL.dim, 1);
+    else if (Z.phase === 'wait') text('FINAL SIZE', 4, 38, COL.orange, 1);
+    if (Z.phase === 'warn') {
+      textC('GET INSIDE THE WHITE BOX! ' + Math.ceil(Z.t), VW / 2, 22, blink ? '#FFFFFF' : COL.orange, 1);
+      const b = Z.b, nx = clamp(head.x, b.x0 + 12, b.x1 - 12), ny = clamp(head.y, b.y0 + 12, b.y1 - 12), dx = nx - head.x, dy = ny - head.y, d = Math.hypot(dx, dy);
+      if (d > 2) { const hx = head.x - cam.x + VW / 2, hy = head.y - cam.y + VH / 2; arrowAt(hx + dx / d * 20, hy + dy / d * 20, dx / d, dy / d, blink ? '#FFFFFF' : COL.orange); }
+    } else if (Z.phase === 'move') textC('THE WALL IS CLOSING IN!', VW / 2, 22, COL.orange, 1);
+    const mw = 64, mh = 36, mx = VW - mw - 4, my = 22, k = mw / AW;                // minimap: arena, live zone, next box, you
+    g.fillStyle = COL.dark; g.fillRect(mx - 1, my - 1, mw + 2, mh + 2); g.fillStyle = 'rgba(80,20,14,0.9)'; g.fillRect(mx, my, mw, mh);
+    g.fillStyle = '#1b2030'; g.fillRect(mx + R(Z.x0 * k), my + R(Z.y0 * k), Math.max(1, R((Z.x1 - Z.x0) * k)), Math.max(1, R((Z.y1 - Z.y0) * k)));
+    if (Z.phase === 'warn') { g.strokeStyle = blink ? '#FFFFFF' : COL.orange; g.lineWidth = 1; g.strokeRect(mx + R(Z.b.x0 * k) + 0.5, my + R(Z.b.y0 * k) + 0.5, R((Z.b.x1 - Z.b.x0) * k), R((Z.b.y1 - Z.b.y0) * k)); }
+    g.fillStyle = COL.head; g.fillRect(mx + R(head.x * k) - 1, my + R(head.y * k) - 1, 2, 2);
+  }
+  if (C.run.potato) {
+    if (pot.holder === 'you') textC('YOU HAVE THE BOMB! TOUCH A RIVAL! ' + Math.max(0, pot.fuse).toFixed(1), VW / 2, 20, blink || pot.fuse > 4 ? '#FF5A5A' : '#FFFFFF', 1);
+    else if (pot.holder) { textC('A RIVAL HAS THE BOMB: ' + Math.ceil(pot.fuse), VW / 2, 20, '#FF8A8A', 1); const h = enemies[pot.holder.idx[0]]; edgeArrow(h.x, h.y, blink ? '#FFFFFF' : '#FF5A5A'); }
+    else if (pot.wait > 0) textC('NEXT BOMB IN ' + Math.ceil(pot.wait), VW / 2, 20, COL.dim, 1);
+  }
+}
+
+// ---- COLLAPSE: Z is the live (deadly) play area. Outside Collapse it is just the whole arena.
+const Z = { x0: 0, y0: 0, x1: AW, y1: AH, a: null, b: null, step: 0, t: 0, phase: 'wait' };
+const ZONE = { every: 20, warn: 5, move: 3, steps: 7, minW: 210, minH: 126 };   // a shrink every 20 s (5 s warning, 3 s closing), 7 steps down to 210x126
+function zoneReset() { Z.x0 = 0; Z.y0 = 0; Z.x1 = AW; Z.y1 = AH; Z.step = 0; Z.t = ZONE.every - ZONE.warn; Z.phase = 'wait'; Z.a = Z.b = null; }
+function zoneTarget() {                                   // next, smaller box: somewhere inside the current one
+  const k = (Z.step + 1) / ZONE.steps, w = AW * Math.pow(ZONE.minW / AW, k), h = AH * Math.pow(ZONE.minH / AH, k);
+  const x0 = Z.x0 + rnd() * (Z.x1 - Z.x0 - w), y0 = Z.y0 + rnd() * (Z.y1 - Z.y0 - h);
+  return { x0, y0, x1: x0 + w, y1: y0 + h };
+}
+function updateZone(dt) {
+  if (Z.phase === 'move') {
+    Z.t -= dt;
+    const f = 1 - clamp(Z.t / ZONE.move, 0, 1), e = f * f * (3 - 2 * f);
+    for (const k of ['x0', 'y0', 'x1', 'y1']) Z[k] = lerp(Z.a[k], Z.b[k], e);
+    if (Z.t <= 0) { Z.step++; Z.phase = 'wait'; Z.t = ZONE.every - ZONE.warn - ZONE.move; }
+  } else if (Z.step < ZONE.steps && (Z.t -= dt) <= 0) {
+    if (Z.phase === 'wait') { Z.phase = 'warn'; Z.t = ZONE.warn; Z.b = zoneTarget(); sfx('tele'); toast('THE ARENA IS SHRINKING!'); }
+    else { Z.phase = 'move'; Z.t = ZONE.move; Z.a = { x0: Z.x0, y0: Z.y0, x1: Z.x1, y1: Z.y1 }; sfx('slam'); shake = Math.max(shake, 3); }
+  }
+  for (let i = 0; i < MAXE; i++) {                        // the wall crushes enemies and orbs it passes over
+    const e = enemies[i];
+    if (!e.active || e.owner >= 0) continue;
+    if (e.x < Z.x0 || e.x > Z.x1 || e.y < Z.y0 || e.y > Z.y1) { e.active = false; burst(e.x, e.y, 3, COL.orange, 30, 0.3); }
+  }
+  for (const o of orbs) if (o.active && (o.x < Z.x0 || o.x > Z.x1 || o.y < Z.y0 || o.y > Z.y1)) o.active = false;
+}
+function zoneSpawnPoint() {                               // enemies come from inside the zone, away from your head
+  const m = 8;
+  for (let t = 0; t < 30; t++) {
+    const x = Z.x0 + m + rnd() * (Z.x1 - Z.x0 - 2 * m), y = Z.y0 + m + rnd() * (Z.y1 - Z.y0 - 2 * m), d = Math.hypot(x - head.x, y - head.y);
+    if (d > 110 || (t > 15 && d > 60)) { sp.x = x; sp.y = y; return; }
+  }
+  sp.x = head.x < (Z.x0 + Z.x1) / 2 ? Z.x1 - m : Z.x0 + m; sp.y = head.y < (Z.y0 + Z.y1) / 2 ? Z.y1 - m : Z.y0 + m;
+}
+function drawZone() {                                     // (world space) dead area outside the zone + the orange wall + the next box
+  g.fillStyle = 'rgba(80,20,14,0.6)';
+  g.fillRect(0, 0, AW, Z.y0); g.fillRect(0, Z.y1, AW, AH - Z.y1); g.fillRect(0, Z.y0, Z.x0, Z.y1 - Z.y0); g.fillRect(Z.x1, Z.y0, AW - Z.x1, Z.y1 - Z.y0);
+  const x0 = R(Z.x0), y0 = R(Z.y0), w = R(Z.x1) - x0, h = R(Z.y1) - y0;
+  g.fillStyle = COL.orange; g.fillRect(x0 - 2, y0 - 2, w + 4, 2); g.fillRect(x0 - 2, y0 + h, w + 4, 2); g.fillRect(x0 - 2, y0, 2, h); g.fillRect(x0 + w, y0, 2, h);
+  if (Z.phase === 'warn') {
+    const b = Z.b; g.setLineDash([4, 3]); g.lineWidth = 1; g.strokeStyle = ((Z.t * 6) | 0) % 2 ? '#FFFFFF' : COL.orange;
+    g.strokeRect(R(b.x0) + 0.5, R(b.y0) + 0.5, R(b.x1 - b.x0), R(b.y1 - b.y0)); g.setLineDash([]);
+  }
+}
+
+// ---- BLACKOUT: a darkness layer with holes punched out around light sources
+let darkC = null, dctx = null;
+function drawDark(ox, oy) {
+  if (!darkC) { darkC = document.createElement('canvas'); darkC.width = VW; darkC.height = VH; dctx = darkC.getContext('2d'); }
+  const d = dctx;
+  d.globalCompositeOperation = 'source-over'; d.clearRect(0, 0, VW, VH); d.fillStyle = 'rgba(3,4,8,0.96)'; d.fillRect(0, 0, VW, VH);
+  d.globalCompositeOperation = 'destination-out';
+  const light = (x, y, r, a) => {
+    const sx = x + ox, sy = y + oy;
+    if (a <= 0 || sx < -r || sx > VW + r || sy < -r || sy > VH + r) return;
+    const gr = d.createRadialGradient(sx, sy, 0, sx, sy, r);
+    gr.addColorStop(0, 'rgba(0,0,0,' + a + ')'); gr.addColorStop(0.55, 'rgba(0,0,0,' + a * 0.8 + ')'); gr.addColorStop(1, 'rgba(0,0,0,0)');
+    d.fillStyle = gr; d.fillRect(sx - r, sy - r, r * 2, r * 2);
+  };
+  if (head && S !== 'lose') light(head.x, head.y, 54 + Math.sin(runT * 7) * 1.5, 1);
+  for (const bm of beams) if (bm.active) for (let i = 0; i <= 6; i++) light(lerp(bm.x1, bm.x2, i / 6), lerp(bm.y1, bm.y2, i / 6), 34, 0.9);
+  for (const r of rings) if (r.active) light(r.x, r.y, r.r + 14, 0.7 * r.life / r.max);
+  for (const s of shedSegs) light(s.x, s.y, 18, 0.6);
+  for (const bb of bossList) if (bb.active && bb.tele > 0) light(bb.tx, bb.ty, C.boss.slamRadius + 12, 0.85);
+  let nb = 0; for (const b of bolts) if (b.active && nb++ < 40) light(b.x, b.y, 9, 0.45);
+  g.setTransform(1, 0, 0, 1, 0, 0); g.drawImage(darkC, 0, 0); g.setTransform(1, 0, 0, 1, ox, oy);
+  // things that glow through the dark: the deadly edge, boss walls, orbs, and every enemy's eyes
+  g.fillStyle = COL.orange; g.fillRect(-2, -2, AW + 4, 2); g.fillRect(-2, AH, AW + 4, 2); g.fillRect(-2, -2, 2, AH + 4); g.fillRect(AW, -2, 2, AH + 4);
+  g.lineWidth = 1; g.strokeStyle = 'rgba(170,180,200,0.45)'; for (const b of blocks) g.strokeRect(R(b.x) + 0.5, R(b.y) + 0.5, b.s - 1, b.s - 1);
+  const vx0 = -ox - 4, vy0 = -oy - 4, vx1 = vx0 + VW + 8, vy1 = vy0 + VH + 8;
+  g.fillStyle = 'rgba(255,216,74,0.5)'; for (const o of orbs) if (o.active && o.x > vx0 && o.x < vx1 && o.y > vy0 && o.y < vy1) g.fillRect(R(o.x), R(o.y), 1, 1);
+  for (let i = 0; i < MAXE; i++) {
+    const e = enemies[i];
+    if (!e.active || e.x < vx0 || e.x > vx1 || e.y < vy0 || e.y > vy1) continue;
+    if (e.owner >= 0 && e.seg > 0) continue;
+    const blinkOff = Math.sin(runT * 1.7 + i * 2.3) > 0.93;           // eyes blink now and then
+    if (blinkOff) continue;
+    g.fillStyle = e.boss ? '#FF3A2A' : e.owner >= 0 ? '#FF7A3A' : 'rgba(255,70,50,0.9)';
+    const s = e.boss ? 3 : 1, gap = e.boss ? 5 : e.owner >= 0 ? 2 : 1;
+    g.fillRect(R(e.x) - gap - s + 1, R(e.y) - 1, s, s); g.fillRect(R(e.x) + gap, R(e.y) - 1, s, s);
+  }
+}
+
+// ---- HOT POTATO: one snake carries a bomb; touching another snake passes it; it blows up at zero
+const pot = { holder: null, fuse: 0, wait: 0, passCd: 0, first: true, tick: 0, from: null, backT: 0 };   // from/backT: no tag-backs (the snake that just passed it is safe for 2 s)
+function potReset() { pot.holder = null; pot.fuse = 0; pot.wait = 4; pot.passCd = 0; pot.first = true; pot.tick = 0; pot.from = null; pot.backT = 0; }
+const potPos = hd => hd === 'you' ? head : enemies[hd.idx[0]];
+function potGive(to) {
+  pot.holder = to; pot.fuse = 10 + rivals.filter(r => r.active).length * 2; pot.passCd = 1;
+  const p = potPos(to); spawnRing(p.x, p.y, 3, 40, 0.5, '#FF5A5A'); sfx('rival');
+  toast(to === 'you' ? 'YOU HAVE THE BOMB! TOUCH A RIVAL!' : 'A RIVAL HAS THE BOMB. RUN!');
+}
+function potPass(to) {
+  const from = pot.holder; pot.holder = to; pot.passCd = 1.0; pot.from = from; pot.backT = 2; pot.fuse = Math.max(pot.fuse, 6);   // every pass leaves at least 6 s on the fuse
+  const p = potPos(to); spawnRing(p.x, p.y, 3, 26, 0.35, '#FF5A5A'); burst(p.x, p.y, 8, '#FFD84A', 60, 0.3); sfx('stun');
+  if (to === 'you') toast('YOU GOT THE BOMB! PASS IT ON!'); else if (from === 'you') toast('BOMB PASSED!');
+  if (from && from !== 'you' && to === 'you') from.recoil = 1.0;     // the old carrier runs off
+}
+function potExplode() {
+  const hd = pot.holder, p = potPos(hd); pot.holder = null; pot.wait = 2.5;
+  spawnRing(p.x, p.y, 4, 60, 0.5, '#FFFFFF'); spawnRing(p.x, p.y, 4, 40, 0.4, COL.orange); burst(p.x, p.y, 30, COL.orange, 110, 0.7); shake = Math.max(shake, 6); sfx('big');
+  if (hd === 'you') { killHead('THE BOMB WENT OFF ON YOU'); return; }
+  killRival(hd);
+}
+function updatePotato(dt) {
+  if (pot.passCd > 0) pot.passCd -= dt;
+  if (pot.backT > 0) pot.backT -= dt;
+  if (!pot.holder) {
+    if ((pot.wait -= dt) <= 0) {
+      const al = rivals.filter(r => r.active);
+      if (!al.length) return;
+      const c = pot.first ? al : [...al, 'you']; pot.first = false;   // the first bomb always starts on a rival
+      potGive(c[(rnd() * c.length) | 0]);
+    }
+    return;
+  }
+  if (pot.holder !== 'you' && !pot.holder.active) { pot.holder = null; pot.wait = 1; return; }
+  if ((pot.tick -= dt) <= 0) { pot.tick = clamp(pot.fuse / 6, 0.12, 1); sfx('move'); }   // ticking gets faster
+  if ((pot.fuse -= dt) <= 0) { potExplode(); return; }
+  if (pot.holder !== 'you' && pot.passCd <= 0) {          // a rival carrier tags whatever it touches
+    const r = pot.holder, h = enemies[r.idx[0]];
+    const safe = q => pot.backT > 0 && pot.from === q;
+    if (!safe('you')) {
+      if (Math.hypot(head.x - h.x, head.y - h.y) < h.r + C.snake.headR + 1.5) { potPass('you'); return; }
+      for (const s of segs) if (Math.hypot(s.x - h.x, s.y - h.y) < h.r + C.snake.segR + 1.5) { potPass('you'); return; }
+    }
+    for (const q of rivals) {
+      if (q === r || !q.active || safe(q)) continue;
+      for (const k of q.idx) { const o = enemies[k]; if (Math.hypot(o.x - h.x, o.y - h.y) < h.r + o.r + 2) { potPass(q); return; } }
+    }
+  }
+}
+function potatoWant(r, h) {                               // rival steering in Hot Potato
+  if (pot.holder === r) {                                 // carrier: chase the nearest other snake (you count as a bit closer)
+    const safe = q => pot.backT > 0 && pot.from === q;
+    let bx = head.x, by = head.y, bd = safe('you') ? Infinity : Math.hypot(head.x - h.x, head.y - h.y) * 0.85;
+    for (const q of rivals) { if (q === r || !q.active || safe(q)) continue; const o = enemies[q.idx[0]], d = Math.hypot(o.x - h.x, o.y - h.y); if (d < bd) { bd = d; bx = o.x; by = o.y; } }
+    return Math.atan2(by - h.y, bx - h.x);
+  }
+  if (pot.holder) {                                       // someone else has it: run if it is close
+    const p = potPos(pot.holder);
+    if (Math.hypot(p.x - h.x, p.y - h.y) < 140) return Math.atan2(h.y - p.y, h.x - p.x);
+  }
+  let bo = null, bd = 200 * 200;                          // calm: graze on orbs, or wander
+  for (const o of orbs) { if (!o.active) continue; const dx = o.x - h.x, dy = o.y - h.y, d2 = dx * dx + dy * dy; if (d2 < bd) { bd = d2; bo = o; } }
+  if (bo) return Math.atan2(bo.y - h.y, bo.x - h.x);
+  r.wander = (r.wander ?? r.ang) + (rnd() - 0.5) * 0.3; return r.wander;
+}
+function drawBomb() {                                     // (world space) the bomb above its carrier
+  if (!pot.holder) return;
+  const p = potPos(pot.holder), x = R(p.x), y = R(p.y - 13), urgent = pot.fuse < 4, on = ((runT * (urgent ? 10 : 4)) | 0) % 2 === 0;
+  g.beginPath(); g.arc(x, y, 4, 0, TAU); g.fillStyle = on && urgent ? '#FF5A5A' : '#2a2e3a'; g.fill(); g.lineWidth = 1; g.strokeStyle = '#E8ECF5'; g.stroke();
+  px(x - 2, y - 2, 1, 1, '#9aa3b8'); px(x + 2, y - 6, 1, 2, '#c9b28a');
+  if (on) px(x + 2 + ((rnd() * 2) | 0), y - 8, 2, 2, '#FFD84A');
+  textC(String(Math.ceil(pot.fuse)), x, y - 16, urgent ? '#FF5A5A' : '#FFFFFF', 1);
+}
+
+// ---- COIL: touching your own body closes a loop; rival heads (and orbs) inside it are taken
+const coil = { cd: 0, flash: null, ft: 0, kills: 0 };
+function coilReset() { coil.cd = 0; coil.flash = null; coil.ft = 0; coil.kills = 0; }
+function inPoly(p, x, y) {                                // even-odd ray test, p = [x0, y0, x1, y1, ...]
+  let c = false;
+  for (let i = 0, j = p.length - 2; i < p.length; j = i, i += 2)
+    if ((p[i + 1] > y) !== (p[j + 1] > y) && x < (p[j] - p[i]) * (y - p[i + 1]) / (p[j + 1] - p[i + 1]) + p[i]) c = !c;
+  return c;
+}
+function coilTangled(h) {                                // a rival head close to your body moves at half speed
+  for (let i = 0; i < segs.length; i++) { const dx = segs[i].x - h.x, dy = segs[i].y - h.y; if (dx * dx + dy * dy < 15 * 15) return true; }
+  return false;
+}
+function coilCheck() {
+  if (coil.cd > 0) return;
+  const rr = C.snake.headR + C.snake.segR + 0.5;
+  for (let i = 7; i < segs.length; i++) {
+    const dx = segs[i].x - head.x, dy = segs[i].y - head.y;
+    if (dx * dx + dy * dy < rr * rr) { closeLoop(i); return; }
+  }
+}
+function closeLoop(i) {
+  const p = [head.x, head.y];
+  for (let k = 0; k <= i; k++) p.push(segs[k].x, segs[k].y);
+  let area = 0;
+  for (let a = 0, b = p.length - 2; a < p.length; b = a, a += 2) area += p[b] * p[a + 1] - p[a] * p[b + 1];
+  if (Math.abs(area) / 2 < 200) return;                  // too small to count
+  coil.cd = 0.5; let n = 0;
+  for (const r of rivals) {                               // caught: its head is inside, or at least half of its body is
+    if (!r.active) continue;
+    let inside = 0; for (const k of r.idx) if (inPoly(p, enemies[k].x, enemies[k].y)) inside++;
+    if (inPoly(p, enemies[r.idx[0]].x, enemies[r.idx[0]].y) || inside * 2 >= r.idx.length) { killRival(r); n++; }
+  }
+  let got = 0;
+  for (const o of orbs) if (o.active && inPoly(p, o.x, o.y)) { o.active = false; got++; }   // (includes what a coiled rival just dropped)
+  if (got) gainOrb((C.orb.value + P.orb) * got);
+  coil.flash = p; coil.ft = 0.6; coil.kills = n;
+  if (n) { sfx('big'); shake = Math.max(shake, 4); toast(n > 1 ? 'DOUBLE COIL!' : 'COILED!'); } else sfx('fuse');
+  spawnRing(head.x, head.y, 2, 20, 0.3, '#B7F34A');
+}
+function drawCoilFlash() {
+  if (coil.ft <= 0 || !coil.flash) return;
+  const p = coil.flash, a = coil.ft / 0.6;
+  g.beginPath(); g.moveTo(p[0], p[1]); for (let i = 2; i < p.length; i += 2) g.lineTo(p[i], p[i + 1]); g.closePath();
+  g.fillStyle = coil.kills ? 'rgba(183,243,74,' + (0.45 * a) + ')' : 'rgba(255,255,255,' + (0.18 * a) + ')'; g.fill();
+  g.lineWidth = 1; g.strokeStyle = 'rgba(255,255,255,' + a + ')'; g.stroke();
+}
+
+// ---- GHOST RACE: 25 gates in a fixed layout (same every run), lethal blocks, and a ghost of your best run
+const RACE_N = 25, GHOST_HZ = 20;
+const race = { gates: [], gi: 0, rec: [], gateT: [], tick: 0, split: '', splitT: 0, splitCol: '#FFFFFF', newGhost: false };
+function seeded(a) { return () => { a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+function raceReset() {
+  race.gi = 0; race.rec = []; race.gateT = []; race.tick = 0; race.splitT = 0; race.newGhost = false; race.gates = [];
+  const rr = seeded(1214), near = (x, y, d) => blocks.some(b => Math.hypot(b.x + b.s / 2 - x, b.y + b.s / 2 - y) < d);
+  for (let k = 0; k < 18; k++) for (let t = 0; t < 40; t++) {   // wall bars of 2-4 blocks
+    const x = 50 + rr() * (AW - 100), y = 50 + rr() * (AH - 100);
+    if (Math.hypot(x - AW / 2, y - AH / 2) < 110 || near(x, y, 70)) continue;
+    const horiz = rr() < 0.5, n = 2 + ((rr() * 3) | 0);
+    for (let i = 0; i < n; i++) blocks.push({ x: x + (horiz ? i * 10 : 0), y: y + (horiz ? 0 : i * 10), s: 10, life: Infinity, warn: 0 });
+    break;
+  }
+  let qx = AW / 2, qy = AH / 2;
+  for (let k = 0; k < RACE_N; k++) {
+    let gx = qx, gy = qy;
+    for (let t = 0; t < 300; t++) {
+      const a = k === 0 ? (rr() - 0.5) * 0.6 : rr() * TAU, d = k === 0 ? 110 : 110 + rr() * 160;
+      gx = qx + Math.cos(a) * d; gy = qy + Math.sin(a) * d;
+      if (gx >= 45 && gx <= AW - 45 && gy >= 45 && gy <= AH - 45 && !near(gx, gy, 30)) break;
+    }
+    race.gates.push({ x: gx, y: gy }); qx = gx; qy = gy;
+  }
+}
+function updateRace(dt) {
+  if (race.tick++ % (60 / GHOST_HZ) === 0) race.rec.push(Math.round(head.x), Math.round(head.y));
+  if (race.splitT > 0) race.splitT -= dt;
+  const gt = race.gates[race.gi];
+  if (!gt || Math.hypot(head.x - gt.x, head.y - gt.y) >= 10) return;
+  race.gateT.push(runT);
+  const gh = save.ghost;
+  if (gh && gh.g[race.gi] != null) { const d = runT - gh.g[race.gi]; race.split = (d <= 0 ? '-' : '+') + Math.abs(d).toFixed(1); race.splitCol = d <= 0 ? '#7CFF6A' : '#FF5A5A'; race.splitT = 1.6; }
+  race.gi++; sfx('pick'); spawnRing(gt.x, gt.y, 4, 26, 0.35, '#FFD84A'); burst(gt.x, gt.y, 10, '#FFD84A', 60, 0.4);
+  addSegment();
+  if (race.gi >= RACE_N && !pendingWin) { pendingWin = true; hitstop = 0.5; shake = 4; spawnRing(head.x, head.y, 4, 70, 0.5, '#FFFFFF'); }
+}
+const gp = { x: 0, y: 0 };
+function ghostAt(t) {
+  const p = save.ghost.p, n = p.length / 2, f = clamp(t * GHOST_HZ, 0, n - 1), i = Math.floor(f), j = Math.min(n - 1, i + 1), u = f - i;
+  gp.x = p[2 * i] + (p[2 * j] - p[2 * i]) * u; gp.y = p[2 * i + 1] + (p[2 * j + 1] - p[2 * i + 1]) * u; return gp;
+}
+function drawRace() {                                     // (world space) gates + ghost
+  const cur = race.gates[race.gi], nxt = race.gates[race.gi + 1];
+  if (cur && nxt) { g.fillStyle = 'rgba(255,216,74,0.3)'; const L = Math.hypot(nxt.x - cur.x, nxt.y - cur.y), n = (L / 8) | 0; for (let i = 2; i < n - 1; i++) g.fillRect(R(lerp(cur.x, nxt.x, i / n)), R(lerp(cur.y, nxt.y, i / n)), 1, 1); }
+  if (nxt) ring(nxt.x, nxt.y, 8, 'rgba(255,216,74,0.4)');
+  if (cur) { const pr = 9 + Math.sin(runT * 6) * 1.2; ring(cur.x, cur.y, pr, '#FFD84A'); ring(cur.x, cur.y, pr - 2, '#FFF1A8'); textC(String(race.gi + 1), cur.x + 0.5, cur.y - 2, '#FFD84A', 1); }
+  if (save.ghost && save.ghost.p.length > 2) {
+    g.globalAlpha = 0.45;
+    for (let k = 6; k >= 0; k--) { const q = ghostAt(runT - k * 0.09); if (k) box(q.x, q.y, 5, 5, '#BFD4FF'); else box(q.x, q.y, 7, 7, '#E8F0FF'); }
+    g.globalAlpha = 1;
+    const q = ghostAt(runT); textC('GHOST', q.x, q.y - 12, '#8FA3CC', 1);
+  }
+}
+function drawRaceHUD() {
+  text(fmtT(runT), 4, 4, COL.ui, 2);
+  text('GATE ' + Math.min(race.gi + 1, RACE_N) + '/' + RACE_N, 4, 17, '#FFD84A', 1);
+  const bt = save.ghost ? 'GHOST ' + fmtT(save.ghost.t) : 'NO GHOST YET';
+  text(bt, VW - 4 - textW(bt, 1), 4, COL.dim, 1);
+  if (autopilot) text('AUTOPILOT: B TO TAKE OVER', VW - 4 - textW('AUTOPILOT: B TO TAKE OVER', 1), 12, COL.orange, 1);
+  if (race.splitT > 0) textC(race.split, VW / 2, 20, race.splitCol, 2);
+  const gt = race.gates[race.gi]; if (gt) edgeArrow(gt.x, gt.y, '#FFD84A');
+  if (S === 'play' && Math.min(head.x, AW - head.x, head.y, AH - head.y) < 28 && ((runT * 6) | 0) % 2 === 0) textC('DANGER: ARENA EDGE!', VW / 2, 44, COL.orange, 1);
+  if (tipT > 0 && S === 'play') {
+    g.fillStyle = COL.dark; g.fillRect(14, 120, 292, 34); g.fillStyle = '#1b2030'; g.fillRect(15, 121, 290, 32); g.fillStyle = COL.orb; g.fillRect(15, 121, 2, 32);
+    text('TIP', 22, 124, COL.orb, 1);
+    for (let k = 0; k < tipLines.length; k++) text(tipLines[k], 22, 133 + k * 8, COL.ui, 1);
+  }
 }
 /* ---- menus: keyboard / pad / mouse / touch share one tiny menu system ---- */
 const IN_APP = /SerpentSwarmApp/.test(navigator.userAgent);   // running inside the Android APK wrapper
@@ -1363,7 +1707,7 @@ function updateMenu(items, y0) {
 }
 /* ---- MODE SELECT screen: a grid of icon tiles (3 per row); the highlighted tile shows its rules underneath ---- */
 let modeSel = 0;
-const MS = { cols: 4, x0: 17, y0: 24, w: 67, h: 54, gx: 6, gy: 6 };
+const MS = { cols: 6, x0: 6, y0: 24, w: 48, h: 54, gx: 4, gy: 6 };
 const MS_BACK = { x: 125, y: 163, w: 70, h: 13 };
 const msRect = i => ({ x: MS.x0 + (i % MS.cols) * (MS.w + MS.gx), y: MS.y0 + ((i / MS.cols) | 0) * (MS.h + MS.gy), w: MS.w, h: MS.h });
 const inRect = (p, r) => p.x >= r.x && p.x < r.x + r.w && p.y >= r.y && p.y < r.y + r.h;
@@ -1389,9 +1733,9 @@ const px = (x, y, w, h, c) => { g.fillStyle = c; g.fillRect(R(x), R(y), w, h); }
 const SKULL = ['..XXXXXXXX..', '.XXXXXXXXXX.', 'XXXXXXXXXXXX', 'XX..XXXX..XX', 'XX..XXXX..XX', 'XXXXXXXXXXXX', '.XXXX..XXXX.', '..XXXXXXXX..', '..X.X..X.X..'];
 const MODE_ICONS = {
   classic(cx, cy, on, t) {                                 // a weapon snake wriggling past the swarm
-    for (let k = 0; k < 4; k++) px(cx - 30 + k * 20 + Math.sin(t * 2 + k) * 2, cy + 12 + Math.cos(t * 2 + k) * 3, 2, 2, COL.enemy);
-    for (let i = 5; i >= 0; i--) { const x = cx + 14 - i * 8, y = cy + Math.sin(t * 3 - i * 0.8) * (on ? 6 : 3); if (i === 0) gHead(x, y); else drawWeapon(i % 3 === 2 ? 'spike' : 'spitter', x, y); }
-    if (on && ((t * 4) | 0) % 2) px(cx + 24, cy - 1, 3, 2, '#D9FF8A');
+    for (let k = 0; k < 4; k++) px(cx - 21 + k * 14 + Math.sin(t * 2 + k) * 2, cy + 12 + Math.cos(t * 2 + k) * 3, 2, 2, COL.enemy);
+    for (let i = 5; i >= 0; i--) { const x = cx + 13 - i * 7, y = cy + Math.sin(t * 3 - i * 0.8) * (on ? 6 : 3); if (i === 0) gHead(x, y); else drawWeapon(i % 3 === 2 ? 'spike' : 'spitter', x, y); }
+    if (on && ((t * 4) | 0) % 2) px(cx + 19, cy - 1, 3, 2, '#D9FF8A');
   },
   rush(cx, cy, on, t) {                                    // a boss with a lightning bolt: fast and brutal
     box(cx - 6, cy, 16, 16, COL.boss); px(cx - 11, cy - 4, 3, 3, COL.dark); px(cx - 4, cy - 4, 3, 3, COL.dark);
@@ -1405,15 +1749,15 @@ const MODE_ICONS = {
   },
   duel(cx, cy, on, t) {                                    // one snake, two bosses, a laser at each
     const bob = on ? Math.sin(t * 5) * 2 : 0;
-    box(cx - 24, cy - 8 + bob, 11, 11, COL.boss); box(cx + 24, cy - 8 - bob, 11, 11, COL.boss);
-    px(cx - 27, cy - 11 + bob, 2, 2, COL.dark); px(cx - 22, cy - 11 + bob, 2, 2, COL.dark); px(cx + 21, cy - 11 - bob, 2, 2, COL.dark); px(cx + 26, cy - 11 - bob, 2, 2, COL.dark);
+    box(cx - 17, cy - 8 + bob, 11, 11, COL.boss); box(cx + 17, cy - 8 - bob, 11, 11, COL.boss);
+    px(cx - 20, cy - 11 + bob, 2, 2, COL.dark); px(cx - 15, cy - 11 + bob, 2, 2, COL.dark); px(cx + 14, cy - 11 - bob, 2, 2, COL.dark); px(cx + 19, cy - 11 - bob, 2, 2, COL.dark);
     gHead(cx, cy + 8);
     const col = on && ((t * 6) | 0) % 2 ? '#FFFFFF' : '#6FF0FF';
-    for (const sx of [-1, 1]) for (let k = 1; k < 8; k++) px(cx + sx * k * 2.9, cy + 8 - k * 2.3, 2, 2, col);
+    for (const sx of [-1, 1]) for (let k = 1; k < 8; k++) px(cx + sx * k * 2.1, cy + 8 - k * 2.3, 2, 2, col);
   },
   hunt(cx, cy, on, t) {                                    // a red rival snake in the crosshairs
-    for (let i = 5; i >= 0; i--) { const x = cx + 16 - i * 7, y = cy + Math.sin(t * 2.5 - i * 0.9) * 5; box(x, y, i ? 5 : 8, i ? 5 : 8, i ? COL.rival : COL.rivalHead); }
-    const hx = cx + 16, hy = cy + Math.sin(t * 2.5) * 5, r = on ? 9 + Math.sin(t * 6) * 1.5 : 9;
+    for (let i = 5; i >= 0; i--) { const x = cx + 9 - i * 6, y = cy + Math.sin(t * 2.5 - i * 0.9) * 5; box(x, y, i ? 5 : 8, i ? 5 : 8, i ? COL.rival : COL.rivalHead); }
+    const hx = cx + 9, hy = cy + Math.sin(t * 2.5) * 5, r = on ? 9 + Math.sin(t * 6) * 1.5 : 9;
     ring(hx, hy, r, COL.orange);
     for (const [dx, dy, w, h] of [[-r - 4, 0, 4, 1], [r + 1, 0, 4, 1], [0, -r - 4, 1, 4], [0, r + 1, 1, 4]]) px(hx + dx, hy + dy, w, h, COL.orange);
   },
@@ -1428,6 +1772,35 @@ const MODE_ICONS = {
     const gl = on && ((t * 6) | 0) % 2 ? '#FF6A4A' : COL.dark;
     for (let r = 0; r < SKULL.length; r++) for (let c = 0; c < 12; c++) if (SKULL[r][c] === 'X') px(cx - 12 + c * 2, cy - 11 + r * 2, 2, 2, '#E8ECF5');
     for (const [c, r] of [[2, 3], [3, 3], [2, 4], [3, 4], [8, 3], [9, 3], [8, 4], [9, 4]]) px(cx - 12 + c * 2, cy - 11 + r * 2, 2, 2, gl);
+  },
+  blackout(cx, cy, on, t) {                                // a lit snake head in the dark, red eyes around it
+    g.fillStyle = '#05060a'; g.fillRect(cx - 24, cy - 21, 48, 37);
+    const gr = g.createRadialGradient(cx, cy, 0, cx, cy, 16); gr.addColorStop(0, 'rgba(255,240,200,0.32)'); gr.addColorStop(1, 'rgba(255,240,200,0)'); g.fillStyle = gr; g.fillRect(cx - 16, cy - 16, 32, 32);
+    for (let i = 3; i >= 0; i--) { const x = cx + 4 - i * 6, y = cy + Math.sin(t * 3 - i) * 1.5; if (i) drawWeapon('spitter', x, y); else gHead(x, y); }
+    for (const [ex, ey, ph] of [[-19, -13, 0], [15, -11, 1.3], [-17, 9, 2.1], [16, 8, 3]]) if (!on || Math.sin(t * 2 + ph) > -0.6) { px(cx + ex, cy + ey, 1, 1, '#FF4A3A'); px(cx + ex + 3, cy + ey, 1, 1, '#FF4A3A'); }
+  },
+  collapse(cx, cy, on, t) {                                // borders closing in on a snake
+    const f = on ? (t * 0.5) % 1 : 0.25;
+    g.lineWidth = 1;
+    for (let k = 0; k < 3; k++) { const s = 1 - ((k / 3 + f) % 1) * 0.7, w = R(42 * s), h = R(30 * s); g.strokeStyle = k === 0 ? COL.orange : 'rgba(255,138,61,0.55)'; g.strokeRect(R(cx - w / 2) + 0.5, R(cy - 3 - h / 2) + 0.5, w, h); }
+    gHead(cx, cy - 3);
+  },
+  potato(cx, cy, on, t) {                                  // a ticking bomb between you and a rival
+    g.beginPath(); g.arc(cx, cy - 2, 8, 0, TAU); g.fillStyle = on && ((t * 8) | 0) % 2 ? '#FF5A5A' : '#2a2e3a'; g.fill(); g.lineWidth = 1; g.strokeStyle = '#E8ECF5'; g.stroke();
+    px(cx - 4, cy - 6, 2, 2, '#9aa3b8'); px(cx + 4, cy - 13, 2, 4, '#c9b28a');
+    if (((t * 10) | 0) % 2) { px(cx + 5, cy - 16, 2, 2, '#FFD84A'); px(cx + 7, cy - 18, 1, 1, '#FFFFFF'); }
+    gHead(cx - 17, cy + 7); box(cx + 17, cy + 7, 7, 7, COL.rivalHead);
+  },
+  coil(cx, cy, on, t) {                                    // a snake curled round a red rival head
+    const n = 13, a0 = t * (on ? 2 : 0.8);
+    for (let i = n - 1; i >= 0; i--) { const a = a0 - i * (TAU / (n + 1.5)), x = cx + Math.cos(a) * 14, y = cy - 2 + Math.sin(a) * 12; if (i) drawWeapon('spitter', x, y); else gHead(x, y); }
+    box(cx, cy - 2, 7, 7, on && ((t * 6) | 0) % 2 ? '#FFFFFF' : COL.rivalHead);
+  },
+  race(cx, cy, on, t) {                                    // gold gates, a snake and its ghost
+    for (let k = 0; k < 3; k++) ring(cx - 15 + k * 15, cy - 2, 5, k === 1 ? '#FFD84A' : 'rgba(255,216,74,0.45)');
+    const p = on ? (t * 0.45) % 1 : 0.45, x = cx - 22 + p * 44;
+    g.globalAlpha = 0.45; for (let i = 2; i >= 0; i--) box(x + 5 - i * 5, cy - 13, i ? 4 : 6, i ? 4 : 6, '#E8F0FF'); g.globalAlpha = 1;
+    for (let i = 2; i >= 0; i--) { if (i) drawWeapon('spitter', x - i * 6, cy + 9); else gHead(x, cy + 9); }
   },
 };
 function drawModes() {
@@ -1589,6 +1962,8 @@ function drawWorld() {
   }
   g.fillStyle = C.arena.lethalBorder ? COL.orange : COL.border;
   g.fillRect(-2, -2, AW + 4, 2); g.fillRect(-2, AH, AW + 4, 2); g.fillRect(-2, -2, 2, AH + 4); g.fillRect(AW, -2, 2, AH + 4);
+  if (C.run.shrink) drawZone();
+  worldOx = ox; worldOy = oy;
 
   // boss walls
   for (const b of blocks) {
@@ -1598,6 +1973,7 @@ function drawWorld() {
   }
   // orbs
   for (const o of orbs) if (o.active) box(o.x, o.y, 3, 3, COL.orb);
+  if (C.run.race) drawRace();
   for (const u of ups) {                                 // ability pickups: a bobbing gem with a label (L=laser, F=freeze, S=shield)
     if (!u.active || (u.life < 5 && ((u.life * 6) | 0) % 2)) continue;
     const bob = Math.sin(runT * 5 + u.x) * 1.5, col = u.set.laser >= u.set.freeze && u.set.laser >= u.set.shield ? '#6FF0FF' : u.set.freeze >= u.set.shield ? '#BFE6FF' : '#FFD84A';
@@ -1614,7 +1990,7 @@ function drawWorld() {
   for (let i = 0; i < MAXE; i++) {
     const e = enemies[i];
     if (!e.active) continue;
-    const col = e.flash > 0 ? '#FFFFFF' : (e.owner >= 0 && C.run.abilities && rivalFreeze > 0) ? '#9FD8FF' : e.atk > 0 ? COL.orange : (e.owner >= 0 ? (rivals[e.owner].brute ? (e.seg === 0 ? COL.bruteHead : COL.brute) : (e.seg === 0 ? COL.rivalHead : COL.rival)) : e.boss ? COL.boss : COL.enemy);
+    const col = e.flash > 0 ? '#FFFFFF' : (e.owner >= 0 && ((C.run.abilities && rivalFreeze > 0) || (C.run.coil && e.seg === 0 && coilTangled(e)))) ? '#9FD8FF' : e.atk > 0 ? COL.orange : (e.owner >= 0 ? (rivals[e.owner].brute ? (e.seg === 0 ? COL.bruteHead : COL.brute) : (e.seg === 0 ? COL.rivalHead : COL.rival)) : e.boss ? COL.boss : COL.enemy);
     if (e.boss) {
       box(e.x, e.y, 25, 25, col);
       g.fillStyle = COL.dark; g.fillRect(R(e.x) - 7, R(e.y) - 5, 4, 4); g.fillRect(R(e.x) + 4, R(e.y) - 5, 4, 4);
@@ -1636,6 +2012,7 @@ function drawWorld() {
       textC('!', head.x, head.y - 14, '#FF5A5A', 2);
     }
   }
+  if (C.run.potato) drawBomb();
   // boss teleport marker: orange ring where it will land
   for (const bb of bossList) if (bb.active && bb.tele > 0) {
     const f = bb.tele / C.boss.telegraph;
@@ -1660,6 +2037,8 @@ function drawWorld() {
   // fx
   for (const p of parts) if (p.active) { g.fillStyle = p.color; g.fillRect(R(p.x), R(p.y), p.size, p.size); }
   for (const r of rings) if (r.active) ring(r.x, r.y, r.r, r.color);
+  if (C.run.coil) drawCoilFlash();
+  if (C.run.dark) drawDark(ox, oy);
   g.setTransform(1, 0, 0, 1, 0, 0);
 }
 function drawHead() {
@@ -1715,6 +2094,7 @@ function drawShieldBubble() {                            // a glass "astronaut h
 }
 function drawHUD() {
   drawRivalRadar();
+  if (C.run.race) { drawRaceHUD(); return; }
   text(fmt(runT), 4, 4, COL.ui, 2);
   text('SEG ' + segs.length + (isFinite(C.snake.maxSegs) ? '/' + C.snake.maxSegs : ''), 4, 17, COL.ui, 1);
   for (let i = 0; i < C.snake.orbsPerSeg; i++) {            // orbs towards next segment
@@ -1729,7 +2109,7 @@ function drawHUD() {
   text('LV ' + level, 4, VH - 13, COL.ui, 1);
   // next-segment weapon
   const lOk = laserReady();
-  text(C.run.abilities ? 'E:LASER X' + stock.laser : C.run.laserFree ? 'E:LASER' : 'E:LASER -' + C.laser.cost, 34, VH - 13, lOk ? '#6FF0FF' : COL.dim, 1);
+  if (!C.run.noLaser) text(C.run.abilities ? 'E:LASER X' + stock.laser : C.run.laserFree ? 'E:LASER' : 'E:LASER -' + C.laser.cost, 34, VH - 13, lOk ? '#6FF0FF' : COL.dim, 1);
   if (C.run.laserFree && !lOk) { const lf = 1 - laserCd / C.laser.cooldown; g.fillStyle = COL.dark; g.fillRect(33, VH - 6 - 1, 32, 3); g.fillStyle = '#6FF0FF'; g.fillRect(34, VH - 6, R(30 * lf), 1); }
   if (C.run.abilities) {
     const fz = 'SPACE:FREEZE X' + stock.freeze; text(fz, VW - 4 - textW(fz, 1), VH - 13, stock.freeze > 0 && rivalFreeze <= 0 ? '#BFE6FF' : COL.dim, 1);
@@ -1739,8 +2119,7 @@ function drawHUD() {
   }
   if (C.run.rivalKills) text('RIVALS ' + Math.min(rivalKills, C.run.rivalKills) + '/' + C.run.rivalKills, 4, 31, COL.rivalHead, 1);
   if (C.run.boss && !bossSpawned) text('BOSS IN ' + fmt(Math.max(0, C.boss.time - runT)), 4, 31, COL.dim, 1);
-  text('NEXT', VW / 2 + 14, VH - 13, COL.dim, 1);
-  drawWeapon(P.weapon, VW / 2 + 38, VH - 11);
+  if (C.run.weapons) { text('NEXT', VW / 2 + 14, VH - 13, COL.dim, 1); drawWeapon(P.weapon, VW / 2 + 38, VH - 11); }
   // shed cooldown
   const ready = shedCd <= 0, frac = ready ? 1 : 1 - shedCd / C.shed.cooldown;
   const bx = VW - 48, by = VH - 12;
@@ -1755,7 +2134,8 @@ function drawHUD() {
     g.fillStyle = '#3a2a2e'; g.fillRect(x, 11, w, 4);
     g.fillStyle = '#C8505F'; g.fillRect(x, 11, R(w * clamp(b.hp / b.maxHp, 0, 1)), 4);
   }
-  if (C.arena.lethalBorder && S === 'play' && Math.min(head.x, AW - head.x, head.y, AH - head.y) < 28 && ((runT * 6) | 0) % 2 === 0)
+  if (C.run.shrink || C.run.potato) drawExtraHUD();
+  if (C.arena.lethalBorder && S === 'play' && Math.min(head.x - Z.x0, Z.x1 - head.x, head.y - Z.y0, Z.y1 - head.y) < 28 && ((runT * 6) | 0) % 2 === 0)
     textC('DANGER: ARENA EDGE!', VW / 2, 44, COL.orange, 1);
   if (lvlBannerT > 0 && S === 'play') textC('LEVEL ' + level + '!', VW / 2, 50, COL.head, 2);
   if (tipT > 0 && S === 'play') {                        // beginner tip toast
@@ -1808,13 +2188,15 @@ function drawEnd() {
   dim(0.78);
   const win = S === 'win';
   textC(win ? 'VICTORY!' : 'RUN OVER', VW / 2, 10, win ? COL.head : COL.orange, 4);
-  textC(win ? (C.run.rivalKills ? 'ALL ' + C.run.rivalKills + ' RIVALS HUNTED DOWN' : C.run.bosses > 1 ? 'BOTH BOSSES ARE DEAD' : 'THE MINI-BOSS IS DEAD') : deathMsg, VW / 2, 36, COL.ui, 1);
+  textC(win ? (mode().winMsg ? mode().winMsg : C.run.rivalKills ? 'ALL ' + C.run.rivalKills + ' RIVALS HUNTED DOWN' : C.run.bosses > 1 ? 'BOTH BOSSES ARE DEAD' : 'THE MINI-BOSS IS DEAD') : deathMsg, VW / 2, 36, COL.ui, 1);
   textC('MODE: ' + mode().name, VW / 2, 43, COL.dim, 1);
-  const rows = [['TIME', fmt(runT)], ['KILLS', kills], ['LEVEL', level], ['LONGEST SNAKE', maxLen]];
+  const rows = C.run.race ? [['TIME', fmtT(runT)], ['GATES', race.gi + '/' + RACE_N], ['BEST TIME', save.ghost ? fmtT(save.ghost.t) : '-'], ['LONGEST SNAKE', maxLen]]
+    : [['TIME', fmt(runT)], ['KILLS', kills], ['LEVEL', level], ['LONGEST SNAKE', maxLen]];
   for (let i = 0; i < rows.length; i++) { text(rows[i][0], VW / 2 - 60, 50 + i * 9, COL.dim, 1); const v = String(rows[i][1]); text(v, VW / 2 + 60 - textW(v, 1), 50 + i * 9, COL.ui, 1); }
   g.fillStyle = '#3a4152'; g.fillRect(VW / 2 - 60, 87, 120, 1);
   text('SCORE', VW / 2 - 60, 92, COL.head, 1); const sc = String(finalScore); text(sc, VW / 2 + 60 - textW(sc, 2), 90, COL.head, 2);
   if (autopilot) textC('BOT RUN: NOT SAVED', VW / 2, 106, COL.orange, 1);
+  else if (race.newGhost && C.run.race) { if (((titleT * 3) | 0) % 2 === 0) textC('NEW BEST TIME! THIS RUN IS YOUR NEW GHOST', VW / 2, 106, COL.orange, 1); }
   else if (newBest) { if (((titleT * 3) | 0) % 2 === 0) textC('NEW BEST SCORE!', VW / 2, 106, COL.orange, 1); }
   else textC('BEST ' + (save.best[mode().id] || 0), VW / 2, 106, COL.dim, 1);
   if (endT > 0.8) drawMenu(MENUS.end(), 118);
@@ -1838,7 +2220,7 @@ function drawTitle() {
   else textC('BEST ' + (save.best[mode().id] || 0) + '   WINS ' + save.wins + '   RUNS ' + save.runs, VW / 2, 130, COL.dim, 1);
   if (touch.enabled) textC('DRAG TO STEER. TAP BUTTONS FOR SHED AND LASER.', VW / 2, 141, COL.ui, 1);
   else {
-    textC(C.run.shed ? 'WASD / ARROWS / STICK: STEER    SPACE: SHED    E: LASER' : 'WASD / ARROWS / STICK: STEER    E: LASER', VW / 2, 141, COL.ui, 1);
+    textC('WASD / ARROWS / STICK: STEER' + (C.run.shed ? '    SPACE: SHED' : C.run.abilities ? '    SPACE: FREEZE' : '') + (C.run.noLaser ? '' : '    E: LASER'), VW / 2, 141, COL.ui, 1);
     textC('ESC: PAUSE   M: MUTE   F: FULLSCREEN   H: HELP', VW / 2, 149, COL.dim, 1);
   }
   textC('ARENA EDGE, BOSS AND BOSS WALLS ARE DEADLY', VW / 2, 157, COL.orange, 1);
@@ -1850,12 +2232,12 @@ function drawPause() {
   textC(mode().name + '   TIME ' + fmt(runT) + '   KILLS ' + kills + '   LEVEL ' + level, VW / 2, 32, COL.dim, 1);
   drawMenu(MENUS.paused(), 50);
   if (!touch.enabled) textC('ESC: RESUME   M: MUTE   F: FULLSCREEN', VW / 2, 130, COL.dim, 1);
-  textC(touch.enabled ? 'LASER COSTS ' + C.laser.cost + (C.laser.cost === 1 ? ' SEGMENT' : ' SEGMENTS') : (C.run.shed ? 'SPACE: SHED    ' : '') + 'E: LASER (COSTS ' + C.laser.cost + (C.laser.cost === 1 ? ' SEGMENT)' : ' SEGMENTS)'), VW / 2, 142, COL.ui, 1);
+  if (!C.run.noLaser) textC(touch.enabled ? 'LASER COSTS ' + C.laser.cost + (C.laser.cost === 1 ? ' SEGMENT' : ' SEGMENTS') : (C.run.shed ? 'SPACE: SHED    ' : '') + 'E: LASER (COSTS ' + C.laser.cost + (C.laser.cost === 1 ? ' SEGMENT)' : ' SEGMENTS)'), VW / 2, 142, COL.ui, 1);
 }
 function drawTouchUI() {
   if (!touch.enabled || S !== 'play') return;
   g.setTransform(1, 0, 0, 1, 0, 0);
-  for (const b of ((C.run.shed || C.run.abilities) ? [TB.shed, TB.laser] : [TB.laser])) {
+  for (const b of [...((C.run.shed || C.run.abilities) ? [TB.shed] : []), ...(C.run.noLaser ? [] : [TB.laser])]) {
     const ready = b === TB.shed ? (C.run.abilities ? stock.freeze > 0 && rivalFreeze <= 0 : shedCd <= 0) : laserReady();
     box(b.x, b.y, 28, 28, ready ? '#2c3348' : '#1b2030', ready ? (b === TB.shed ? COL.head : '#6FF0FF') : COL.dark);
     textC(b === TB.shed && C.run.abilities ? 'FREEZE' : b.label, b.x, b.y - 2, ready ? COL.ui : COL.dim, 1);
@@ -2135,12 +2517,17 @@ function autopilotThink() {
     if (d < rad2) { const k = (rad2 - d) / rad2 * w; fx += dx / d * k; fy += dy / d * k; }
   };
   // arena edge (deadly): soft margin + look-ahead pull to the centre
-  const mg = 80;
-  if (hx < mg) fx += (mg - hx) / mg * 4; if (hx > AW - mg) fx -= (hx - (AW - mg)) / mg * 4;
-  if (hy < mg) fy += (mg - hy) / mg * 4; if (hy > AH - mg) fy -= (hy - (AH - mg)) / mg * 4;
+  const zx0 = Z.x0, zy0 = Z.y0, zx1 = Z.x1, zy1 = Z.y1, zcx = (zx0 + zx1) / 2, zcy = (zy0 + zy1) / 2;   // (Z = whole arena except in Collapse)
+  const mgx = Math.min(80, (zx1 - zx0) / 4), mgy = Math.min(80, (zy1 - zy0) / 4);
+  if (hx < zx0 + mgx) fx += (zx0 + mgx - hx) / mgx * 4; if (hx > zx1 - mgx) fx -= (hx - (zx1 - mgx)) / mgx * 4;
+  if (hy < zy0 + mgy) fy += (zy0 + mgy - hy) / mgy * 4; if (hy > zy1 - mgy) fy -= (hy - (zy1 - mgy)) / mgy * 4;
   const px = hx + dirx * 45, py = hy + diry * 45;
-  if (px < 14 || px > AW - 14 || py < 14 || py > AH - 14) {
-    const cx = AW / 2 - hx, cy = AH / 2 - hy, cd = Math.hypot(cx, cy) || 1; fx += cx / cd * 5; fy += cy / cd * 5;
+  if (px < zx0 + 14 || px > zx1 - 14 || py < zy0 + 14 || py > zy1 - 14) {
+    const cx = zcx - hx, cy = zcy - hy, cd = Math.hypot(cx, cy) || 1; fx += cx / cd * 5; fy += cy / cd * 5;
+  }
+  if (C.run.shrink && Z.phase !== 'wait' && Z.b) {         // Collapse: get well inside the next box before it closes
+    const b = Z.b, m = 30;
+    if (hx < b.x0 + m || hx > b.x1 - m || hy < b.y0 + m || hy > b.y1 - m) { const dx = (b.x0 + b.x1) / 2 - hx, dy = (b.y0 + b.y1) / 2 - hy, d = Math.hypot(dx, dy) || 1; fx += dx / d * 4; fy += dy / d * 4; }
   }
   // enemies
   let nearThreat = 0;
@@ -2155,7 +2542,9 @@ function autopilotThink() {
       else { fx += -dy / d * 0.9; fy += dx / d * 0.9; }                          // circle the boss
       if (e.tele > 0) push(e.tx, e.ty, C.boss.slamRadius + 45, 8);               // keep clear of the landing ring
     } else if (e.owner >= 0) {
-      if (C.rival.laserOnly && e.seg === 0) {                                          // hunt mode: close in to laser range, then keep away from the head
+      if (C.run.potato) { if (pot.holder === rivals[e.owner]) push(ex, ey, e.seg === 0 ? 120 : 26, e.seg === 0 ? 5 : 1.5); }   // only the bomb carrier is a threat
+      else if (C.run.coil) { if (e.seg === 0) push(ex, ey, 18, 5); }                                                         // Coil: only heads matter
+      else if (C.rival.laserOnly && e.seg === 0) {                                          // hunt mode: close in to laser range, then keep away from the head
         const dx = hx - ex, dy = hy - ey, d = Math.hypot(dx, dy) || 1;
         if (d > 105) { fx -= dx / d * 1.6; fy -= dy / d * 1.6; } else push(ex, ey, 75, 3.5);
       } else push(ex, ey, e.seg === 0 ? 70 : (C.rival.lethal ? 46 : 38), e.seg === 0 ? 3 : (C.rival.lethal ? 3.4 : 1.5));
@@ -2168,8 +2557,8 @@ function autopilotThink() {
     const lx = hx + dirx * 22, ly = hy + diry * 22, ddx = lx - bx, ddy = ly - by, dd = Math.hypot(ddx, ddy) || 1;
     if (dd < 30) { fx += ddx / dd * 9; fy += ddy / dd * 9; }
   }
-  // own body: don't turn into it
-  for (let i = C.snake.selfSkip; i < segs.length; i += 1) {
+  // own body: don't turn into it (except in Coil, where touching it is the whole point)
+  for (let i = C.snake.selfSkip; !C.run.coil && i < segs.length; i += 1) {
     const s = segs[i], dx = s.x - hx, dy = s.y - hy;
     if (dx * dx + dy * dy < 24 * 24 && dx * dirx + dy * diry > -4) push(s.x, s.y, 24, 2.5);
   }
@@ -2187,8 +2576,23 @@ function autopilotThink() {
   let bo = null, bd = 120 * 120;
   for (const o of orbs) { if (!o.active) continue; const dx = o.x - hx, dy = o.y - hy, d = dx * dx + dy * dy; if (d < bd) { bd = d; bo = o; } }
   if (bo) { const dx = bo.x - hx, dy = bo.y - hy, d = Math.hypot(dx, dy) || 1; fx += dx / d * 1.3; fy += dy / d * 1.3; }
+  if (C.run.potato && pot.holder === 'you') {               // holding the bomb: go and touch the nearest rival
+    let bx = 0, by = 0, bd = Infinity;
+    for (const r of rivals) if (r.active && !(pot.backT > 0 && pot.from === r)) { const k = r.idx[0], dx = vw.x[k] - hx, dy = vw.y[k] - hy, d2 = dx * dx + dy * dy; if (d2 < bd) { bd = d2; bx = vw.x[k]; by = vw.y[k]; } }   // (where its head WAS = where its body is now)
+    if (bd < Infinity) { const dx = bx - hx, dy = by - hy, d = Math.hypot(dx, dy) || 1; fx += dx / d * 5; fy += dy / d * 5; }
+  }
+  if (C.run.coil) {                                         // circle the nearest rival head
+    let T = null, bd = Infinity;
+    for (const r of rivals) if (r.active) { const k = r.idx[0], d2 = (vw.x[k] - hx) ** 2 + (vw.y[k] - hy) ** 2; if (d2 < bd) { bd = d2; T = k; } }
+    if (T !== null) {
+      const vx = hx - vw.x[T], vy = hy - vw.y[T], d = Math.hypot(vx, vy) || 1, Rr = clamp(segs.length * C.snake.spacing / TAU - 3, 18, 40);
+      if (d > 80) { fx -= vx / d * 2.5; fy -= vy / d * 2.5; }
+      else { fx += -vy / d * 3.2; fy += vx / d * 3.2; const k = clamp((Rr - d) / Rr * 3, -3, 3); fx += vx / d * k; fy += vy / d * k; }
+    }
+  }
+  if (C.run.race) { const gt = race.gates[race.gi]; if (gt) { const dx = gt.x - hx, dy = gt.y - hy, d = Math.hypot(dx, dy) || 1; fx += dx / d * 3.5; fy += dy / d * 3.5; } }
   // gentle pull toward the middle so it doesn't hug walls
-  fx += (AW / 2 - hx) / AW * 0.6; fy += (AH / 2 - hy) / AH * 0.6;
+  if (!C.run.race) { fx += (zcx - hx) / AW * 0.6; fy += (zcy - hy) / AH * 0.6; }
   const m = Math.hypot(fx, fy) || 1;
   ap.x = fx / m; ap.y = fy / m;
   const cmd = { laser: false, shed: false, freeze: false };
